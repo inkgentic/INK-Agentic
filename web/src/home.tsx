@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatEther, parseEther } from 'viem'
 import { roundTrip, plainError } from '../../shared/ink.js'
-import { A } from './main'
+import { A, Token } from './main'
 import { compact, loadCoins, useApp, useLoad } from './lib'
 
 function Rehearsal() {
@@ -54,6 +54,7 @@ export function Home() {
         <p className="act"><A to="/new" className="btn big">Open a pen</A><A to="/try" className="btn line big">Try a plan first</A></p>
       </div></div>
     </section>
+    <Token />
 
     <section className="wrap split">
       <div><h2>The contract says no, <em>so you don’t have to.</em></h2></div>

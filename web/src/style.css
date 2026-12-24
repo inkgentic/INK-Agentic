@@ -109,3 +109,4 @@ textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem .8rem;border:1.
 @media(max-width:760px){.top nav{flex-wrap:wrap;gap:0 1.2rem}.pad2{padding:1.2rem}.planform .row{grid-template-columns:1fr 1fr;gap:1.2rem}.deskhead{display:block}.figure.small{text-align:left;margin-top:1rem}.figure{font-size:2.6rem}.asks>div{display:block}.asks span{margin-top:.8rem}.where{display:none}.penpick{width:100%}}
 .pencil .defs{grid-column:1/-1}.pencil dt a{font-weight:600}
 @media(max-width:760px){.top nav a[href^="https://"]{display:none}}
+.token{background:var(--deep);color:#e8eafc;padding:1.6rem 0}.token .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 2rem}.token p{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1.2rem}.token b{font:400 1.5rem/1.2 var(--disp);color:#fff}.token a,.token .text{color:var(--blotter)}.token .fine{color:#b9bfe6;flex-basis:100%}

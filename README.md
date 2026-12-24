@@ -8,6 +8,8 @@ A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner
 
 **Status: on Ink mainnet since 2026-12-24, not audited.** The contract is at [`0x8af2a8B983064c294592793Be57655e98c73b478`](https://explorer.inkonchain.com/address/0x8af2a8B983064c294592793Be57655e98c73b478). It cannot be changed, and no outside auditor has read it, so use only money you can lose. The tests run on forks of Ink with real coins and pretend money. Practice pens, plan tests and the coin list already work with live data.
 
+**Coin: $INKGENT on Ink**, [`0x18DC375b4B28391A8edca133Ae973447637462F8`](https://www.hookit.fun/token/0x18DC375b4B28391A8edca133Ae973447637462F8). You do not need it to use a pen. Hookit takes a fee on each swap, and part of it goes to the coin's creator. It can lose all its value. Check the whole address before you buy, since anyone can launch a coin with the same name.
+
 ## What is in it
 
 | Product | What it does | Start |

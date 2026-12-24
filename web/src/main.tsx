@@ -6,6 +6,7 @@ import '@fontsource-variable/familjen-grotesk/index.css'
 import '@fontsource/dm-mono/400.css'
 import './style.css'
 import { boot, connect, connectDemo, disconnect, go, short, useApp, usePath, wallets, type Found } from './lib'
+import { HOOKIT, TOKEN } from '../../shared/ink.js'
 import { Home } from './home'
 import { Coins, NewPen } from './open'
 import { PenPage, Pens, Deploy } from './pen'
@@ -34,6 +35,14 @@ function Wallet() {
     </dialog>
   </>
 }
+export function Token() {
+  const [copied, setCopied] = useState(false)
+  return <section className="token" aria-label="INKGENT coin"><div className="wrap">
+    <p><b>$INKGENT</b> <code className="long">{TOKEN}</code></p>
+    <p><button type="button" className="text" onClick={() => navigator.clipboard.writeText(TOKEN).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy address'}</button><a href={`${HOOKIT}/token/${TOKEN}`} rel="noreferrer">View on Hookit</a></p>
+    <p className="fine">The project’s coin on Ink. You do not need it to use a pen. Hookit takes a fee on each swap, and part of it goes to the coin’s creator. It can lose all its value.</p>
+  </div></section>
+}
 function App() {
   const path = usePath(), { config, configError } = useApp(), [p] = path.split('?')
   useEffect(() => { document.title = ({ '/': 'INKgentic: give your agent a pen, keep the bottle', '/coins': 'Coins · INKgentic', '/new': 'Open a pen · INKgentic', '/pens': 'Pens · INKgentic', '/try': 'Try a plan · INKgentic', '/agents': 'Agents · INKgentic', '/status': 'Status · INKgentic', '/docs': 'Docs · INKgentic' } as Record<string, string>)[p] ?? 'INKgentic' }, [p])
@@ -51,6 +60,7 @@ function App() {
       <Wallet />
     </header>
     <div id="main">{page}</div>
+    {p !== '/' && <Token />}
     <footer><div className="wrap">
       <p className="sign">Give your agent a pen.<br /><em>Keep the bottle.</em></p>
       <div><p>INKgentic runs on Ink and trades through Hookit’s router. It is an independent project, not made or endorsed by Ink, Kraken or Hookit.</p>
