@@ -1,0 +1,33 @@
+# The site on a server of your own, with HTTPS. This one file is enough: paste it into Hostinger's Docker Manager,
+# or put it on any server that has Docker and run: docker compose -f vps.yaml up -d --build
+# First point the domain's A record (and www) at the server, and leave ports 80 and 443 open.
+name: inkgentic
+services:
+  site:
+    build: ${INKGENTIC_SOURCE:-https://github.com/inkgentic/INK-Agentic.git#main}
+    environment:
+      INKGENTIC_TRUST_PROXY: "1"
+      INKGENTIC_PUBLIC_RPC: ${INKGENTIC_PUBLIC_RPC:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  web:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    configs: [{ source: caddy, target: /etc/caddy/Caddyfile }]
+    volumes: ["certificates:/data"]
+    depends_on: [site]
+    restart: unless-stopped
+configs:
+  caddy:
+    content: |
+      ${INKGENTIC_DOMAIN:-inkgentic.trade} {
+        encode gzip zstd
+        reverse_proxy site:4173
+      }
+      www.${INKGENTIC_DOMAIN:-inkgentic.trade} {
+        redir https://${INKGENTIC_DOMAIN:-inkgentic.trade}{uri} permanent
+      }
+volumes:
+  certificates:

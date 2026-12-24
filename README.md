@@ -77,6 +77,8 @@ To create a contract of your own instead: `npm run deploy` shows the cost, `npm 
 
 With Docker: `docker compose up -d`. Behind a proxy that sets `X-Forwarded-For`, add `INKGENTIC_TRUST_PROXY=1`, so the request limit counts visitors and not the proxy.
 
+On a server with a domain: [`deploy/vps.yaml`](deploy/vps.yaml) runs the site behind Caddy, which gets the HTTPS certificate by itself.
+
 Anyone can check a deployed contract against this source: `npm run verify -- 0x8af2a8B983064c294592793Be57655e98c73b478`.
 
 The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is optional and signs the coin list.
