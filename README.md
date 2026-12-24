@@ -4,7 +4,7 @@ Give your AI agent a pen. Keep the bottle.
 
 A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner (you) and one writer (your agent's key). The agent can buy and sell the [Hookit](https://www.hookit.fun) coins you list, inside limits the contract enforces. It has no function to withdraw. Every trade writes a line on chain with the agent's reason.
 
-**Status: contract not deployed on mainnet, not audited.** Tested on forks of Ink mainnet with real coins and pretend money. Practice pens, plan tests and the coin list already work with live data.
+**Status: on Ink mainnet since 2026-12-24, not audited.** The contract is at [`0x8af2a8B983064c294592793Be57655e98c73b478`](https://explorer.inkonchain.com/address/0x8af2a8B983064c294592793Be57655e98c73b478). It cannot be changed, and no outside auditor has read it, so use only money you can lose. The tests run on forks of Ink with real coins and pretend money. Practice pens, plan tests and the coin list already work with live data.
 
 ## What is in it
 
@@ -69,14 +69,15 @@ The model is `claude-opus-5-6`, which needs 30-day data retention; `INKGENTIC_MO
 
 ## Run the real thing
 
-1. Create the contract, once. Either `npm start` and open `/deploy` with your own wallet, or let the agent's wallet do it: `npm run deploy` shows the cost, `npm run deploy:send` creates it. The contract has no owner, so it does not matter which.
-2. Restart with `INKGENTIC_HUB=<address>`.
-3. Make an agent key with `node agent/cli.mjs new-key`, send that address a little ETH for network fees, and open a pen on the site with the agent's card that it prints.
-4. Put the pen in `.env` as `INKGENTIC_PEN`, then `node agent/cli.mjs status`.
+1. `npm run build && npm start` serves the site on http://localhost:4173 with the contract above.
+2. Make an agent key with `node agent/cli.mjs new-key`, send that address a little ETH for network fees, and open a pen on the site with the agent's card that it prints.
+3. Put the pen in `.env` as `INKGENTIC_PEN`, then `node agent/cli.mjs status`.
 
-With Docker: `INKGENTIC_HUB=0x… docker compose up -d`. Behind a proxy that sets `X-Forwarded-For`, add `INKGENTIC_TRUST_PROXY=1`, so the request limit counts visitors and not the proxy.
+To create a contract of your own instead: `npm run deploy` shows the cost, `npm run deploy:send` creates it from the agent's wallet, or start the server with an empty `INKGENTIC_HUB=` and open `/deploy`. Then set `INKGENTIC_HUB` to its address.
 
-Anyone can check a deployed contract against this source: `npm run verify -- 0x…`.
+With Docker: `docker compose up -d`. Behind a proxy that sets `X-Forwarded-For`, add `INKGENTIC_TRUST_PROXY=1`, so the request limit counts visitors and not the proxy.
+
+Anyone can check a deployed contract against this source: `npm run verify -- 0x8af2a8B983064c294592793Be57655e98c73b478`.
 
 The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is optional and signs the coin list.
 

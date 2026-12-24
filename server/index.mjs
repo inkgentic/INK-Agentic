@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isAddress } from 'viem'
-import { HOOKIT, RPC, reader } from '../shared/ink.js'
+import { HOOKIT, HUB, RPC, reader } from '../shared/ink.js'
 import { fetchCandles, fetchCoins } from '../shared/hookit.js'
 import { summary, testPlan } from '../shared/testplan.js'
 import { VERSION } from '../shared/version.js'
@@ -16,7 +16,8 @@ import { listKey } from '../shared/listing.js'
 
 const dist = fileURLToPath(new URL('../web/dist/', import.meta.url))
 const env = process.env
-const hub = isAddress(env.INKGENTIC_HUB ?? '') ? env.INKGENTIC_HUB : null
+// left out: the contract on Ink; empty: none, so that /deploy can create one
+const hubAddress = env.INKGENTIC_HUB ?? HUB, hub = isAddress(hubAddress) ? hubAddress : null
 const signer = env.INKGENTIC_SIGN_SEED ? listKey(env.INKGENTIC_SIGN_SEED) : null
 const config = { hub, rpc: env.INKGENTIC_PUBLIC_RPC || RPC, demo: env.INKGENTIC_DEMO === '1', listKey: signer?.fingerprint ?? null }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' }

@@ -4,6 +4,8 @@ import { checkAbi, hubAbi, penAbi, writerKeySlot } from './abi.js'
 
 export { checkAbi, hubAbi, penAbi }
 export const ROUTER = '0x163e77A0Ac77dC88c918527038feac6E8AEB80E8'
+/** The INKgentic contract on Ink, created on 2026-12-24 in block 64599118. */
+export const HUB = '0x8af2a8B983064c294592793Be57655e98c73b478'
 export const EXPLORER = 'https://explorer.inkonchain.com'
 export const RPC = 'https://rpc-gel.inkonchain.com'
 export const HOOKIT = 'https://www.hookit.fun'

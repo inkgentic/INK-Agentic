@@ -20,7 +20,9 @@ async function main() {
   const finish = async (hash) => {
     const r = await client.waitForTransactionReceipt({ hash, timeout: 90_000 }).catch(() => { throw new Plain(`Not confirmed yet: ${hash}\nRun the same command again to look once more. It will not create a second contract.`) })
     if (r.status !== 'success') throw new Plain(`The network refused the transaction: ${hash}\nRemove ${FILE} to try again.`)
-    const check = await verify(client, r.contractAddress)
+    // the RPC's nodes are not always at the same block, so the code can show up a few seconds after the receipt
+    let check
+    for (let i = 0; i < 10; i++) { check = await verify(client, r.contractAddress).catch((e) => ({ ok: false, why: explain(e) })); if (check.ok) break; await new Promise((ok) => setTimeout(ok, 2000)) }
     if (!check.ok) throw new Plain(`The contract is at ${r.contractAddress}, but the check failed: ${check.why}`)
     save({ chainId: ink.id, address: r.contractAddress, hash, block: Number(r.blockNumber) })
     console.log(`The contract is on Ink, and its code matches this source.\n\nAddress: ${r.contractAddress}\nTransaction: ${hash}`)

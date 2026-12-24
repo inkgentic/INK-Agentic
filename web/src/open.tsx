@@ -108,6 +108,7 @@ export function NewPen() {
         <p>It stops buying once its sales have lost <b>{f.maxLoss} ETH</b>. It ends on <b>{days > 0 && days <= 3650 ? day(Date.now() / 1000 + days * 86400) : 'the date you choose'}</b>.</p>
         <p>Days run from midnight to midnight UTC, so it could spend two days’ limits around midnight.</p>
         <p>{lock ? 'To take money out you need your wallet and the recovery code. If you lose the code, your wallet can remove the lock after seven days.' : 'Your wallet alone controls the money.'}</p>
+        {config!.hub && !config!.demo && <p className="note">This is real money. No outside auditor has read the contract, and nobody can change or repair it. Put in only what you can lose.</p>}
         <button className="btn big" disabled={!!busy || !!wrong || !account || !config!.hub} onClick={open}>{busy ? 'Making the key, then your wallet…' : 'Open this pen'}</button>
         <p className="fine" role="status">{error ? <span className="bad">{error}</span> : wrong ?? (!account ? 'Connect your wallet to open it.' : !config!.hub ? 'The contract is not on Ink yet.' : 'Your wallet shows the exact amount before you sign.')}</p>
       </aside>
