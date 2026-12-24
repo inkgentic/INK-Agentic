@@ -47,7 +47,7 @@ function App() {
     {config?.demo && <p className="demo">Demo on this computer. The coins and prices are copied from Ink; the money is pretend.</p>}
     <header className={p === '/' ? 'top over' : 'top'}>
       <A to="/" className="brand"><img src="/mark.svg" alt="" width="26" height="26" /><span><b>INK</b>gentic</span></A>
-      <nav aria-label="Main">{[['/try', 'Try a plan'], ['/coins', 'Coins'], ['/agents', 'Agents'], ['/pens', 'Pens'], ['/docs', 'Docs']].map(([to, t]) => <A key={to} to={to} className={p === to ? 'here' : ''}>{t}</A>)}<a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a></nav>
+      <nav aria-label="Main">{[['/try', 'Try a plan'], ['/coins', 'Coins'], ['/agents', 'Agents'], ['/pens', 'Pens'], ['/docs', 'Docs']].map(([to, t]) => <A key={to} to={to} className={p === to ? 'here' : ''}>{t}</A>)}<a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a><a href="https://x.com/inkgentic" rel="noreferrer" aria-label="INKgentic on X">X</a></nav>
       <Wallet />
     </header>
     <div id="main">{page}</div>
@@ -55,7 +55,7 @@ function App() {
       <p className="sign">Give your agent a pen.<br /><em>Keep the bottle.</em></p>
       <div><p>INKgentic runs on Ink and trades through Hookit’s router. It is an independent project, not made or endorsed by Ink, Kraken or Hookit.</p>
       <p>The contract has had no outside audit. Most of these coins lose their value. Put in only what you can lose.</p>
-      <p className="links"><A to="/docs">Docs</A><a href="/skill.md">Skill file for agents</a><a href="/openapi.json">API</a><A to="/status">Status</A><a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a><a href="https://www.hookit.fun/docs" rel="noreferrer">Hookit docs</a></p></div>
+      <p className="links"><A to="/docs">Docs</A><a href="/skill.md">Skill file for agents</a><a href="/openapi.json">API</a><A to="/status">Status</A><a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a><a href="https://x.com/inkgentic" rel="noreferrer" aria-label="INKgentic on X">X</a><a href="https://www.hookit.fun/docs" rel="noreferrer">Hookit docs</a></p></div>
     </div></footer>
   </>
 }
