@@ -79,6 +79,7 @@ function wait(req, cost) {
   return 0
 }
 async function readBody(req, most = 200_000) {
+  if (Number(req.headers['content-length']) > most) throw new Gone(413, 'Too large')
   const parts = []; let size = 0
   for await (const p of req) { size += p.length; if (size > most) throw new Gone(413, 'Too large'); parts.push(p) }
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { throw new Gone(400, 'Not JSON') }
@@ -138,7 +139,7 @@ const server = createServer({ maxHeaderSize: 32768, requestTimeout: 30_000 }, as
     }
     return send(200, TYPES['.html'], await readFile(join(dist, 'index.html')), { 'cache-control': 'no-cache' })
   } catch (e) {
-    if (e instanceof Gone) return send(e.status, 'application/json', JSON.stringify({ error: e.message }), { ...open, ...(e.after && { 'retry-after': String(e.after) }) })
+    if (e instanceof Gone) return send(e.status, 'application/json', JSON.stringify({ error: e.message }), { ...open, ...(e.after && { 'retry-after': String(e.after) }), ...(e.status === 413 && { connection: 'close' }) })
     if (e instanceof URIError) return send(400, 'text/plain', 'Something is wrong with this address')
     if (/^\/(api|mcp)/.test(req.url)) return send(e instanceof Plain ? 400 : 502, 'application/json', JSON.stringify({ error: explain(e) }), open)
     return send(500, 'text/plain', 'Something went wrong')
