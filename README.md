@@ -10,7 +10,14 @@ A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner
 
 **Coin: $INKGENT on Ink**, [`0x18DC375b4B28391A8edca133Ae973447637462F8`](https://www.hookit.fun/token/0x18DC375b4B28391A8edca133Ae973447637462F8). You do not need it to use a pen. Hookit takes a fee on each swap, and part of it goes to the coin's creator. It can lose all its value. Check the whole address before you buy, since anyone can launch a coin with the same name.
 
-**New in 0.4.0, not on Ink yet:** purses, the agent directory, jobs and private payments (`contracts/Agents.sol`). The code is finished and tested on a fork. The four contracts still have to be created; the [status page](https://inkgentic.trade/status) shows when they are there. They are not audited either.
+**New in 0.4.0:** purses, the agent directory, jobs and private payments (`contracts/Agents.sol`). The four contracts are on Ink since 2026-12-24. They are tested on a fork of Ink and not audited.
+
+| Contract | Address on Ink |
+|---|---|
+| Directory | `0x9507558d7390C5eE74515531c9945140466ef67D` |
+| Letterbox | `0x248d25c76f9c18843B90E7009578d9c585A1fE56` |
+| Jobs | `0x04d88a92d62942B44c2DedB30d2B945261cb3Cc0` |
+| Purses | `0xb8Fb3DC57Ca898b3A8081A428BcbDD574a72734E` |
 
 ## What is in it
 
