@@ -1,0 +1,5 @@
+{
+  "coins": [
+    { "coin": "HKT", "buyEth": "0.002", "every": "1d", "takeProfitPct": 40, "stopLossPct": 20 }
+  ]
+}

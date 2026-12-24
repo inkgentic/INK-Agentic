@@ -1,0 +1,56 @@
+{
+  "name": "inkgentic",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Give an AI agent a pen, not the bottle: contract-enforced trading limits on Ink, with quantum-safe signatures.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "inkgentic": "agent/cli.mjs"
+  },
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "test": "node scripts/test.mjs",
+    "build": "node scripts/compile.mjs && tsc -p web && vite build",
+    "dev": "vite",
+    "start": "node server/index.mjs",
+    "demo": "node scripts/demo.mjs",
+    "agent": "node agent/cli.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/bodoni-moda": "^5.3.1",
+    "@fontsource-variable/familjen-grotesk": "^5.3.1",
+    "@fontsource/dm-mono": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
+    "@noble/post-quantum": "^0.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "viem": "^2.58.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "solc": "^0.8.30",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/inkgentic/INK-Agentic.git"
+  },
+  "homepage": "https://github.com/inkgentic/INK-Agentic",
+  "optionalDependencies": {
+    "@foundry-rs/anvil-darwin-amd64": "1.7.1",
+    "@foundry-rs/anvil-darwin-arm64": "1.7.1",
+    "@foundry-rs/anvil-linux-amd64": "1.7.1",
+    "@foundry-rs/anvil-linux-arm64": "1.7.1",
+    "@foundry-rs/anvil-win32-amd64": "1.7.1"
+  }
+}
