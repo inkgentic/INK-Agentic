@@ -75,7 +75,7 @@ The model is `claude-opus-5-6`, which needs 30-day data retention; `INKGENTIC_MO
 
 To create a contract of your own instead: `npm run deploy` shows the cost, `npm run deploy:send` creates it from the agent's wallet, or start the server with an empty `INKGENTIC_HUB=` and open `/deploy`. Then set `INKGENTIC_HUB` to its address.
 
-With Docker: `docker compose up -d`. Behind a proxy that sets `X-Forwarded-For`, add `INKGENTIC_TRUST_PROXY=1`, so the request limit counts visitors and not the proxy.
+With Docker: `docker compose up -d`. Behind a proxy that sets `X-Forwarded-For`, add `INKGENTIC_TRUST_PROXY=1`, so the request limit counts visitors and not the proxy. On Railway use `INKGENTIC_TRUST_PROXY=x-real-ip`; [`railway.json`](railway.json) holds the rest.
 
 On a server with a domain: [`deploy/vps.yaml`](deploy/vps.yaml) runs the site behind Caddy, which gets the HTTPS certificate by itself.
 

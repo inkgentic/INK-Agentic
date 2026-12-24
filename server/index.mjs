@@ -70,7 +70,9 @@ const api = {
 // a small allowance per visitor, so that one of them cannot use up the site's reads
 const seen = new Map()
 function wait(req, cost) {
-  const from = env.INKGENTIC_TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() || req.socket.remoteAddress : req.socket.remoteAddress
+  const trust = env.INKGENTIC_TRUST_PROXY, there = req.socket.remoteAddress
+  // 1: the last address the proxy wrote in X-Forwarded-For. x-real-ip: the header Railway sets.
+  const from = (trust === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : trust === 'x-real-ip' ? String(req.headers['x-real-ip'] ?? '').trim() : '') || there
   const now = Date.now() / 1000, v = seen.get(from) ?? { left: 60, at: now }
   v.left = Math.min(60, v.left + (now - v.at)); v.at = now
   if (seen.size > 10_000) for (const [k, x] of seen) if (now - x.at > 60) seen.delete(k)
