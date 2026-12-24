@@ -2,6 +2,8 @@
 
 Give your AI agent a pen. Keep the bottle.
 
+Live at [inkgentic.trade](https://inkgentic.trade).
+
 A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner (you) and one writer (your agent's key). The agent can buy and sell the [Hookit](https://www.hookit.fun) coins you list, inside limits the contract enforces. It has no function to withdraw. Every trade writes a line on chain with the agent's reason.
 
 **Status: on Ink mainnet since 2026-12-24, not audited.** The contract is at [`0x8af2a8B983064c294592793Be57655e98c73b478`](https://explorer.inkonchain.com/address/0x8af2a8B983064c294592793Be57655e98c73b478). It cannot be changed, and no outside auditor has read it, so use only money you can lose. The tests run on forks of Ink with real coins and pretend money. Practice pens, plan tests and the coin list already work with live data.
