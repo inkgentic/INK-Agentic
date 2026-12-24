@@ -52,9 +52,9 @@ export async function roundTrip(client, coin, ethIn) {
   return { coins, ethBack, kept: Number((ethBack * 10_000n) / ethIn) / 10_000 }
 }
 
-export const readPen = (client, pen) => client.readContract({ address: pen, abi: penAbi, functionName: 'snapshot' })
-export const readLines = (client, pen, skip = 0, take = 50) =>
-  client.readContract({ address: pen, abi: penAbi, functionName: 'lines', args: [BigInt(skip), BigInt(take)] })
+export const readPen = (client, pen, blockNumber) => client.readContract({ address: pen, abi: penAbi, functionName: 'snapshot', blockNumber })
+export const readLines = (client, pen, skip = 0, take = 50, blockNumber) =>
+  client.readContract({ address: pen, abi: penAbi, functionName: 'lines', args: [BigInt(skip), BigInt(take)], blockNumber })
 
 export const less = (amount, slippagePct) => (amount * BigInt(Math.round((100 - slippagePct) * 100))) / 10_000n
 export const deadline = inTenMinutes

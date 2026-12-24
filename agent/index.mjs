@@ -1,0 +1,11 @@
+// For programs that use INKgentic as a library: npm install github:inkgentic/INK-Agentic
+export { Plain, checkCoin, connect, explain, pickCoins, signedCoins } from './core.mjs'
+export { newPractice, listPractice } from './practice.mjs'
+export { runner } from './plan.mjs'
+export { compare, watcher } from './watch.mjs'
+export { backtest, decide, position, readPlan, rebalance } from '../shared/strategy.js'
+export { testPlan, summary } from '../shared/testplan.js'
+export { fetchCandles, fetchCoins } from '../shared/hookit.js'
+export { verifyAlert, verifyList } from '../shared/listing.js'
+export { record, ranked } from '../shared/record.js'
+export { fromCard, toCard, unseal } from '../shared/quantum.js'

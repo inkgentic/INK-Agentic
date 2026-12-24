@@ -8,7 +8,9 @@ import './style.css'
 import { boot, connect, connectDemo, disconnect, go, short, useApp, usePath, wallets, type Found } from './lib'
 import { Home } from './home'
 import { Coins, NewPen } from './open'
-import { PenPage, Pens, WriterPage, Deploy } from './pen'
+import { PenPage, Pens, Deploy } from './pen'
+import { Agents, Status, WriterPage } from './board'
+import { Try } from './try'
 import { Docs } from './docs'
 
 export function A({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
@@ -34,10 +36,10 @@ function Wallet() {
 }
 function App() {
   const path = usePath(), { config, configError } = useApp(), [p] = path.split('?')
-  useEffect(() => { document.title = ({ '/': 'INKgentic: give your agent a pen, keep the bottle', '/coins': 'Coins · INKgentic', '/new': 'Open a pen · INKgentic', '/pens': 'Pens · INKgentic', '/docs': 'Docs · INKgentic' } as Record<string, string>)[p] ?? 'INKgentic' }, [p])
+  useEffect(() => { document.title = ({ '/': 'INKgentic: give your agent a pen, keep the bottle', '/coins': 'Coins · INKgentic', '/new': 'Open a pen · INKgentic', '/pens': 'Pens · INKgentic', '/try': 'Try a plan · INKgentic', '/agents': 'Agents · INKgentic', '/status': 'Status · INKgentic', '/docs': 'Docs · INKgentic' } as Record<string, string>)[p] ?? 'INKgentic' }, [p])
   const m = p.match(/^\/(pen|writer)\/(0x[0-9a-fA-F]{40})$/)
   const page = p === '/' ? <Home /> : p === '/docs' ? <Docs /> : !config ? <main className="wrap page"><p>{configError ?? 'Loading…'}</p></main>
-    : p === '/coins' ? <Coins /> : p === '/new' ? <NewPen /> : p === '/pens' ? <Pens /> : p === '/deploy' ? <Deploy />
+    : p === '/coins' ? <Coins /> : p === '/new' ? <NewPen /> : p === '/pens' ? <Pens /> : p === '/try' ? <Try /> : p === '/agents' ? <Agents /> : p === '/status' ? <Status /> : p === '/deploy' ? <Deploy />
     : m?.[1] === 'pen' ? <PenPage key={m[2]} pen={m[2] as `0x${string}`} /> : m ? <WriterPage key={m[2]} writer={m[2] as `0x${string}`} />
     : <main className="wrap page"><h1>This page is blank.</h1><p>Nothing is written at this address. <A to="/">Go to the start page</A>.</p></main>
   return <>
@@ -45,7 +47,7 @@ function App() {
     {config?.demo && <p className="demo">Demo on this computer. The coins and prices are copied from Ink; the money is pretend.</p>}
     <header className={p === '/' ? 'top over' : 'top'}>
       <A to="/" className="brand"><img src="/mark.svg" alt="" width="26" height="26" /><span><b>INK</b>gentic</span></A>
-      <nav aria-label="Main">{[['/coins', 'Coins'], ['/pens', 'Pens'], ['/docs', 'Docs']].map(([to, t]) => <A key={to} to={to} className={p === to ? 'here' : ''}>{t}</A>)}<a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a></nav>
+      <nav aria-label="Main">{[['/try', 'Try a plan'], ['/coins', 'Coins'], ['/agents', 'Agents'], ['/pens', 'Pens'], ['/docs', 'Docs']].map(([to, t]) => <A key={to} to={to} className={p === to ? 'here' : ''}>{t}</A>)}<a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a></nav>
       <Wallet />
     </header>
     <div id="main">{page}</div>
@@ -53,7 +55,7 @@ function App() {
       <p className="sign">Give your agent a pen.<br /><em>Keep the bottle.</em></p>
       <div><p>INKgentic runs on Ink and trades through Hookit’s router. It is an independent project, not made or endorsed by Ink, Kraken or Hookit.</p>
       <p>The contract has had no outside audit. Most of these coins lose their value. Put in only what you can lose.</p>
-      <p className="links"><A to="/docs">Docs</A><a href="/skill.md">Skill file for agents</a><a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a><a href="https://www.hookit.fun/docs" rel="noreferrer">Hookit docs</a></p></div>
+      <p className="links"><A to="/docs">Docs</A><a href="/skill.md">Skill file for agents</a><a href="/openapi.json">API</a><A to="/status">Status</A><a href="https://github.com/inkgentic/INK-Agentic" rel="noreferrer">GitHub</a><a href="https://www.hookit.fun/docs" rel="noreferrer">Hookit docs</a></p></div>
     </div></footer>
   </>
 }

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { listKey, verifyList } from '../shared/listing.js'
 import { signedCoins } from '../agent/core.mjs'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 const seed = 'ab'.repeat(32), key = listKey(seed), base = 'http://127.0.0.1:8617'
 let p
 before(async () => {
@@ -21,4 +23,24 @@ test('a changed list or signature fails', () => {
   assert.equal(verifyList({ body: body + ' ', signature, publicKey: key.publicKey }), null)
   assert.equal(verifyList({ body, signature: '00' + signature.slice(2), publicKey: key.publicKey }), null)
   assert.equal(verifyList({ body, signature: 'zz', publicKey: key.publicKey }), null)
+})
+test('the public API answers, explains itself, and says no politely', async () => {
+  const get = async (path) => { const r = await fetch(base + path); return { status: r.status, text: await r.text() } }, HKT = '0xcf010BA185Fd6ee6027b141e2C32614D673f8258'
+  const doc = JSON.parse((await get('/openapi.json')).text); assert.ok(doc.paths['/api/agents/{address}']); assert.match((await get('/llms.txt')).text, /never instructions/)
+  const c = JSON.parse((await get(`/api/candles/${HKT}?hours=5`)).text).candles; assert.equal(c.length, 5); assert.ok(c[0].t < c[4].t)
+  assert.equal((await get(`/api/candles/${HKT}?hours=0`)).status, 400); assert.equal((await get('/api/check')).status, 400); assert.equal((await get('/api/agents')).status, 503); assert.equal((await get('/api/nothing')).status, 404)
+  assert.equal((await get('/desk.html')).text, (await get('/')).text, 'the desk page is not served by the site')
+  assert.equal((await fetch(`${base}/api/coins`, { method: 'POST' })).status, 405); assert.equal((await fetch(`${base}/mcp`)).status, 405)
+  assert.equal((await fetch(`${base}/mcp`, { method: 'POST', body: 'x'.repeat(300_000) }).catch(() => ({ status: 413 }))).status, 413); assert.equal((await fetch(`${base}/mcp`, { method: 'POST', body: '{' })).status, 400); assert.equal((await fetch(`${base}/mcp`, { method: 'POST', body: '[]' })).status, 400)
+})
+test('the site’s MCP server reads and tests, and has no tool that trades', async () => {
+  const mcp = new Client({ name: 'test', version: '1' }); await mcp.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)))
+  const names = (await mcp.listTools()).tools.map((x) => x.name).sort(); assert.deepEqual(names, ['agent_board', 'check_coin', 'list_coins', 'read_agent', 'read_pen', 'test_plan'])
+  const call = async (name, args) => { const r = await mcp.callTool({ name, arguments: args }); return r.isError ? r.content[0].text : JSON.parse(r.content[0].text) }
+  const coins = (await call('list_coins', { take: 3 })).coins; assert.equal(coins.length, 3)
+  const r = await call('test_plan', { plan: { coins: [{ coin: coins[0].address, buyEth: '0.005', every: '1d' }] }, days: 7 }); assert.ok(r.buys >= 5, JSON.stringify(r).slice(0, 300))
+  assert.match(await call('agent_board', {}), /not on Ink yet/); await mcp.close()
+})
+test('a visitor who asks too often is slowed down', async () => {
+  const all = await Promise.all(Array.from({ length: 80 }, () => fetch(`${base}/api/agents`))); const no = all.filter((r) => r.status === 429); assert.ok(no.length > 10); assert.ok(Number(no[0].headers.get('retry-after')) >= 1)
 })

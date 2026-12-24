@@ -4,7 +4,23 @@ Give your AI agent a pen. Keep the bottle.
 
 A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner (you) and one writer (your agent's key). The agent can buy and sell the [Hookit](https://www.hookit.fun) coins you list, inside limits the contract enforces. It has no function to withdraw. Every trade writes a line on chain with the agent's reason.
 
-**Status: not deployed, not audited.** Tested on forks of Ink mainnet with real coins and pretend money.
+**Status: contract not deployed on mainnet, not audited.** Tested on forks of Ink mainnet with real coins and pretend money. Practice pens, plan tests and the coin list already work with live data.
+
+## What is in it
+
+| Product | What it does | Start |
+|---|---|---|
+| Pen | Contract wallet with limits, a cap and a public ledger | site, `/new` |
+| Practice pen | Same limits, live prices, pretend ETH | `node agent/cli.mjs practice --coins HKT --eth 0.5` |
+| Plans | Repeat buys, trend, dip, grid, fixed shares, copying a pen | `node agent/cli.mjs run plan.json` |
+| Plan test | What a plan would have done with up to 80 days of prices | site, `/try`, or `test plan.json` |
+| AI trader | Claude decides by your rules, inside the limits | a plan with `"ai"` |
+| Desk | Control page on your own computer, with approvals | `node agent/cli.mjs desk` |
+| Alarms | Terminal, Telegram or signed webhook | `node agent/cli.mjs watch 0x…` |
+| Key vault | Agent keys encrypted with a passphrase | `node agent/cli.mjs vault lock` |
+| Agent records | Ranked by return on the money used, never by volume | site, `/agents` |
+| Public API and MCP | Read-only, no key | `/openapi.json`, `/mcp`, `/llms.txt` |
+| Library | The same functions for your own code | `npm install github:inkgentic/INK-Agentic` |
 
 ## Quantum-safe parts
 
@@ -16,6 +32,9 @@ A quantum computer that breaks wallet signatures (ECDSA) does not exist today. A
 | Withdrawals, looser limits, new keys | LMS signature from the owner's recovery code | The pen contract |
 | Private notes to the owner | X25519 with ML-KEM-768 (FIPS 203) | The owner's recovery code opens them |
 | Coin list | ML-DSA-65 signature (FIPS 204) | Browser, CLI and MCP server |
+| Webhook alarms | ML-DSA-65 signature | Your receiver, with `verifyAlert` |
+
+The key vault uses scrypt and XChaCha20-Poly1305, symmetric methods that a quantum computer weakens but is not known to break.
 
 Each is on top of the usual wallet signature, not instead of it. Both locks are optional per pen.
 
@@ -37,12 +56,27 @@ npm run demo
 
 `demo` makes a private copy of Ink on your computer, opens a pen, makes three trades and serves the site on http://localhost:4173. The first start takes about a minute.
 
+### The AI trader
+
+It uses your own access to the Claude API and is billed per decision.
+
+```
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+node agent/cli.mjs run ai-plan.json --practice --send
+```
+
+The model is `claude-opus-5-6`, which needs 30-day data retention; `INKGENTIC_MODEL` picks another. If it declines a request, the API may answer with a fallback model, and the log says which one answered.
+
 ## Run the real thing
 
 1. `npm start`, open `/deploy`, and create the contract from your own wallet.
 2. Restart with `INKGENTIC_HUB=<address>`.
 3. Make an agent key with `node agent/cli.mjs new-key`, send that address a little ETH for network fees, and open a pen on the site with the agent's card that it prints.
 4. Put the pen in `.env` as `INKGENTIC_PEN`, then `node agent/cli.mjs status`.
+
+With Docker: `INKGENTIC_HUB=0x… docker compose up -d`. Behind a proxy that sets `X-Forwarded-For`, add `INKGENTIC_TRUST_PROXY=1`, so the request limit counts visitors and not the proxy.
+
+Anyone can check a deployed contract against this source: `npm run verify -- 0x…`.
 
 The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is optional and signs the coin list.
 
@@ -53,14 +87,19 @@ The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is opt
 | `contracts/Inkgentic.sol` | `Inkgentic` opens pens; `Pen` holds the money and the limits |
 | `contracts/Lms.sol` | Checks LMS signatures in the EVM |
 | `shared/quantum.js` | Keys, signatures and sealed notes, the same code in browser and agent |
-| `agent/` | CLI, MCP server and a runner for fixed plans |
-| `server/` | Serves the site and a cached coin list from Hookit |
-| `web/` | The site |
-| `test/` | Contract, agent and plan tests, `npm test` (`-- --fresh` uses today's Ink instead of the saved block) |
+| `shared/strategy.js` | What a plan can say, its decisions, and the test on old prices |
+| `shared/record.js` | How an agent's record is counted |
+| `agent/` | CLI, MCP server, plan runner, AI trader, practice pens, desk, alarms, vault |
+| `server/` | The site's server: public API, MCP server, agent records |
+| `web/` | The site and the desk page |
+| `test/` | Tests for the contracts, agent, server and desk, `npm test` (`-- --fresh` uses today's Ink instead of the saved block) |
 | `art/desk.py` | The hero picture, for Blender 4.3 |
 
 ## Known limits
 
+- A plan test decides once an hour, uses today's trading cost and assumes your trades do not move the price. The coins on today's list are the ones that survived, which flatters every test.
+- Practice trades do not move the price, cost no network fee and skip the coins' own rules.
+- Agent records are easy to dress up by opening many wallets and showing one.
 - If a thief has the owner's wallet key, the quantum lock gives the owner seven days to move the money with the recovery code. Losing both means nobody can take the money out.
 - Only coins that trade against ETH in a single Hookit pool.
 - A stolen agent key can trade badly on purpose inside the limits, for example against its own orders.

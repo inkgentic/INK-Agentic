@@ -1,42 +1,132 @@
-// A plan is a short JSON file. This runner follows it without any AI model: repeat buys, take profit, stop loss.
-import { formatEther, parseEther } from 'viem'
-import { readLines, quote } from '../shared/ink.js'
-import { Plain, explain } from './core.mjs'
+// Follows a plan on a pen, real or practice. One `round` looks at everything once.
+import { formatEther, formatUnits, isAddress } from 'viem'
+import { readLines, readPen } from '../shared/ink.js'
+import { fetchCandles } from '../shared/hookit.js'
+import { decide, needsPrices, position, readPlan, rebalance, shares } from '../shared/strategy.js'
+import { checkCoin, explain } from './core.mjs'
+export { decide, readPlan }
 
-const UNIT = { m: 60, h: 3600, d: 86400 }
-export function readPlan(json) {
-  if (!Array.isArray(json?.coins) || !json.coins.length) throw new Plain('A plan needs a "coins" list.')
-  return json.coins.map((c) => {
-    const every = /^(\d+)([mhd])$/.exec(c.every ?? '')
-    if (!c.coin) throw new Plain('Every entry needs a "coin".')
-    if (c.buyEth && !every) throw new Plain(`${c.coin}: "every" must look like 30m, 6h or 1d.`)
-    for (const k of ['takeProfitPct', 'stopLossPct']) if (c[k] !== undefined && !(c[k] > 0)) throw new Plain(`${c.coin}: ${k} must be above 0.`)
-    return { ...c, seconds: every ? every[1] * UNIT[every[2]] : 0, buy: c.buyEth ? parseEther(String(c.buyEth)) : 0n }
-  })
-}
+const FRESH = 900 // a copied trade older than this is left alone
+/**
+ * mode: 'rehearse' only checks trades, 'ask' hands each one to `approve`, 'send' trades.
+ * `log` gets one short line per event. The runner keeps no state that matters: a restart picks up from the ledger.
+ */
+export function runner(agent, plan, { mode = 'rehearse', log = console.log, approve = async () => false, propose, prices = fetchCandles, now = () => Math.floor(Date.now() / 1000) } = {}) {
+  const startedAt = now(), copied = new Set(), broken = new Map(), cache = new Map()
+  let aiAt = 0
 
-/** Pure: what should happen for one coin now? Exits come before buys. */
-export function decide(rule, { held, cost, worth, lastBuyAt, now }) {
-  if (held > 0n && cost > 0n && worth !== null) {
-    const pct = Number(((worth - cost) * 10_000n) / cost) / 100
-    if (rule.stopLossPct && pct <= -rule.stopLossPct) return { side: 'sell', amount: 'all', reason: `Stop loss: ${pct}% against cost, limit -${rule.stopLossPct}%` }
-    if (rule.takeProfitPct && pct >= rule.takeProfitPct) return { side: 'sell', amount: 'all', reason: `Take profit: +${pct}% against cost, target +${rule.takeProfitPct}%` }
+  async function candles(coin) {
+    const old = cache.get(coin)
+    if (old && now() - old.at < 60) return old.list
+    const list = await prices(coin, 510)
+    cache.set(coin, { at: now(), list })
+    return list
   }
-  if (rule.buy > 0n && now - lastBuyAt >= rule.seconds) return { side: 'buy', amount: formatEther(rule.buy), reason: `Repeat buy: ${formatEther(rule.buy)} ETH every ${rule.every}` }
-  return null
-}
-
-export async function step(agent, rules, { dryRun, log = console.log }) {
-  const lines = await readLines(agent.client, agent.pen, 0, 200)
-  for (const rule of rules) {
+  /** One trade, with the brakes that belong to the runner. */
+  async function act(state, todo, slippagePct) {
+    const id = `${todo.side} ${todo.coin}`, bad = broken.get(id)
+    if (bad?.n >= 3 && now() - bad.at < 3600) return
+    if (todo.side === 'buy' && state.buysToday >= plan.maxBuysPerDay) return log(`${todo.symbol}: ${plan.maxBuysPerDay} buys today, the plan’s limit. No more until midnight UTC.`)
     try {
-      const { coin } = await agent.find(rule.coin)
-      const worth = coin.held > 0n ? await quote(agent.client, { ...coin, side: 'sell', amount: coin.held, hint: agent.pen }) : 0n
-      const last = lines.find((l) => l.kind === 0 && l.coin === coin.coin)
-      const todo = decide(rule, { held: coin.held, cost: coin.cost, worth, lastBuyAt: last ? Number(last.at) : 0, now: Math.floor(Date.now() / 1000) })
-      if (!todo) { log(`${coin.symbol}: nothing to do`); continue }
-      const done = await agent.trade(todo.side, { ...todo, coin: coin.coin, slippagePct: rule.slippagePct ?? 3, dryRun })
-      log(`${coin.symbol}: ${todo.reason} -> ${done.sent ? done.tx : 'dry run, would be accepted'}`)
-    } catch (e) { log(`${rule.coin}: ${explain(e)}`) }
+      const order = { coin: todo.coin, amount: todo.amount, reason: todo.reason, slippagePct }
+      if (mode === 'ask') {
+        await agent.trade(todo.side, { ...order, dryRun: true })
+        const yes = await approve({ ...order, side: todo.side, symbol: todo.symbol })
+        if (yes === null) return // the owner said no a moment ago
+        if (!yes) return log(`${todo.symbol}: ${todo.reason} -> waiting for your yes`)
+      }
+      const done = await agent.trade(todo.side, { ...order, dryRun: mode === 'rehearse' })
+      broken.delete(id)
+      if (done.sent && todo.side === 'buy') state.buysToday++
+      log(`${todo.symbol}: ${todo.reason} -> ${done.sent ? `${todo.side === 'buy' ? 'bought' : 'sold'}, ${done.tx}` : 'dry run, would be accepted'}`)
+      return done.sent
+    } catch (e) {
+      const n = (bad && now() - bad.at < 3600 ? bad.n : 0) + 1
+      broken.set(id, { n, at: now() })
+      log(`${todo.symbol}: ${todo.reason} -> refused: ${explain(e)}${n === 3 ? ' Three refusals in a row, so this trade rests for an hour.' : ''}`)
+    }
   }
+
+  async function round() {
+    const [{ snap, coins }, lines] = await Promise.all([agent.holdings(), agent.lines(1000)])
+    const oldFirst = [...lines].reverse().map((l) => ({ ...l, at: Number(l.at), kind: Number(l.kind) })), today = Math.floor(now() / 86400)
+    const state = { buysToday: oldFirst.filter((l) => l.kind === 0 && Math.floor(l.at / 86400) === today).length }
+    if (snap.capped) return log('The cap is on. The owner stopped this pen.')
+    const named = (name) => coins.find((c) => c.coin.toLowerCase() === name.toLowerCase()) ?? coins.find((c) => c.symbol.toLowerCase() === name.toLowerCase())
+
+    if (plan.kind === 'coins') {
+      for (const rule of plan.rules) {
+        try {
+          const c = named(rule.coin)
+          if (!c) { log(`${rule.coin}: not on this pen`); continue }
+          const p = position(oldFirst.filter((l) => l.coin === c.coin)), view = { held: c.held, cost: c.cost, worth: c.worth, now: now(), ...p }
+          if (needsPrices(rule)) {
+            const list = await candles(c.coin), hour = Math.floor(now() / 3600) * 3600, done = list.filter((x) => x.t < hour), price = list.at(-1)?.c ?? 0
+            Object.assign(view, { price, closes: done.map((x) => x.c), peak: p.openedAt === null ? 0 : Math.max(price, ...list.filter((x) => x.t >= p.openedAt).map((x) => x.c)) })
+            // the ledger's price is per smallest unit in wei; Hookit's is per coin in ETH
+            const unit = 10 ** (c.decimals - 18)
+            if (view.lastTradePrice) view.lastTradePrice *= unit
+            Object.assign(view, { held: Number(formatUnits(c.held, c.decimals)), cost: Number(formatEther(c.cost)), worth: c.worth === null ? null : Number(formatEther(c.worth)) })
+          }
+          const todo = decide(rule, view)
+          if (!todo) log(`${c.symbol}: nothing to do`)
+          else await act(state, { ...todo, coin: c.coin, symbol: c.symbol }, rule.slippagePct ?? 3)
+        } catch (e) { log(`${rule.coin}: ${explain(e)}`) }
+      }
+    }
+    if (plan.kind === 'target') {
+      if (coins.some((c) => c.worth === null)) return log('A coin has no price right now, so nothing is rebalanced.')
+      const missing = Object.keys(plan.target.weights).filter((n) => !named(n))
+      if (missing.length) return log(`${missing.join(', ')}: not on this pen`)
+      const least = snap.limits.perBuy < snap.leftToday ? snap.limits.perBuy : snap.leftToday
+      const todo = rebalance(plan.target, { eth: Number(formatEther(snap.ethBalance)), most: Number(formatEther(least)), coins: coins.map((c) => ({ coin: c.coin, symbol: c.symbol, worth: Number(formatEther(c.worth)) })) })
+      if (!todo) log('Shares are close enough to the target')
+      else await act(state, { ...todo, symbol: named(todo.coin).symbol }, plan.target.slippagePct)
+    }
+    if (plan.kind === 'copy') await copy(state, coins)
+    if (plan.kind === 'ai') {
+      if (now() - aiAt < plan.ai.seconds) return
+      if (!propose) return log('The AI trader is not set up.')
+      aiAt = now()
+      try {
+        const [status, ledger, facts] = await Promise.all([agent.status(), agent.ledger(20), Promise.all(coins.map(async (c) => {
+          const [check, list] = await Promise.all([checkCoin(agent.client, c, '0.01').catch((e) => ({ symbol: c.symbol, address: c.coin, noQuote: explain(e) })), candles(c.coin).catch(() => [])])
+          return { ...check, closesEthLast48h: list.slice(-48).map((x) => Number(x.c.toPrecision(4))) }
+        }))])
+        const { owner, writer, quantum, ...rest } = status
+        const answer = await propose({ goal: plan.ai.goal, status: rest, coins: facts, ledger: ledger.map(({ at, did, symbol, eth, resultEth, reason }) => ({ at, did, symbol, eth, resultEth, reason })) })
+        log(`AI (${answer.model}, ${answer.tokens.in} + ${answer.tokens.out} tokens): ${answer.say}`)
+        for (const t of answer.trades) {
+          const c = named(t.coin)
+          if (!c) log(`AI: ${t.coin} is not on this pen, left out`)
+          else await act(state, { ...t, coin: c.coin, symbol: c.symbol }, plan.ai.slippagePct)
+        }
+      } catch (e) { log(`AI: ${explain(e)}`) }
+    }
+  }
+
+  async function copy(state, coins) {
+    const { pen, buyEth, slippagePct } = plan.copy
+    if (isAddress(agent.pen) && agent.pen.toLowerCase() === pen.toLowerCase()) return log('A pen cannot copy itself.')
+    const [lead, lines] = await Promise.all([readPen(agent.client, pen), readLines(agent.client, pen, 0, 1000)])
+    const all = shares([...lines].reverse()), first = Number(lead.lineCount) - all.length
+    let did = 0
+    for (const [i, l] of all.entries()) {
+      const at = Number(l.at), id = first + i + 1
+      if (at < startedAt || now() - at > FRESH || copied.has(id)) continue
+      const c = coins.find((x) => x.coin === l.coin), tag = `Copy of line ${id} of ${pen.slice(0, 6)}…${pen.slice(-4)}`
+      copied.add(id)
+      if (!c) { log(`${tag}: its coin is not on your pen`); continue }
+      if (l.kind === 0) { did++; await act(state, { side: 'buy', coin: c.coin, symbol: c.symbol, amount: buyEth, reason: tag }, slippagePct) }
+      else if (c.held > 0n) { did++; await act(state, { side: 'sell', coin: c.coin, symbol: c.symbol, amount: l.share > 0.999 ? 'all' : `${(l.share * 100).toFixed(2)}%`, reason: tag }, slippagePct) }
+    }
+    if (did) return
+    // whatever was missed while this was not running: never keep a coin the other pen has left
+    for (const c of coins) {
+      const theirs = lead.coins.find((x) => x.coin === c.coin)
+      if (c.held > 0n && theirs && theirs.held === 0n) return act(state, { side: 'sell', coin: c.coin, symbol: c.symbol, amount: 'all', reason: `Copy: ${pen.slice(0, 6)}…${pen.slice(-4)} holds none of this coin` }, slippagePct)
+    }
+    log('Nothing new to copy')
+  }
+  return { round }
 }

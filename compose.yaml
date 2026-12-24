@@ -1,0 +1,13 @@
+services:
+  site:
+    build: .
+    ports: ["4173:4173"]
+    environment:
+      INKGENTIC_HUB: ${INKGENTIC_HUB:-}
+      INKGENTIC_PUBLIC_RPC: ${INKGENTIC_PUBLIC_RPC:-}
+      INKGENTIC_SIGN_SEED: ${INKGENTIC_SIGN_SEED:-}
+      INKGENTIC_TRUST_PROXY: ${INKGENTIC_TRUST_PROXY:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

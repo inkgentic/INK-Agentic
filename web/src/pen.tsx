@@ -1,3 +1,4 @@
+import { Chart } from './chart'
 import { useMemo, useState } from 'react'
 import { encodeDeployData, erc20Abi, isAddress, parseEther, zeroAddress, formatUnits, type Address } from 'viem'
 import { EXPLORER, ROUTER, deadline, hubAbi, less, penAbi, quote, readLines, readPen } from '../../shared/ink.js'
@@ -25,6 +26,7 @@ export function PenPage({ pen }: { pen: Address }) {
   if (!data) return <main className="wrap page"><h1>{failed ? 'No pen here' : 'Opening the ledger…'}</h1>{failed && <p>The address {short(pen)} did not answer like a pen. Check that it is complete. <A to="/pens">See your pens</A></p>}</main>
   const { snap: s, lines, held } = data, mine = account === s.owner, ended = Number(s.limits.expiry) * 1000 < Date.now()
   const stock = held.reduce((t, h) => t + (h.worth ?? 0n), 0n), unknown = held.some((h) => h.worth === null)
+  let sum = 0n; const curve = [...lines].reverse().filter((l) => Number(l.kind) > 0).map((l) => { sum += l.result; return { t: Number(l.at), v: Number(formatUnits(sum, 18)) } })
   const run = (label: string, functionName: string, args: unknown[] = []) => act(label, async () => { await ownerSend(pen, functionName, args); reload() })
   const dest = to.trim() || account, badTo = !!to.trim() && !isAddress(to.trim())
   const sellNow = (h: Held) => act(`sell${h.coin}`, async () => {
@@ -45,6 +47,7 @@ export function PenPage({ pen }: { pen: Address }) {
             <td className="n">{l.kind === 0 ? '−' : '+'}{eth(l.ethAmount, 5)}</td><td className={`n ${l.result < 0n ? 'bad' : ''}`}>{l.kind === 0 ? '' : signed(l.result)}</td></tr> })}
           {!lines.length && <tr><td className="date" /><th scope="row">Nothing written yet.<q>The first trade by the agent will appear here.</q></th><td /><td /></tr>}
         </tbody></table></div></div>
+        {curve.length > 1 && lines.length === Number(s.lineCount) && <><h2>Result of its sales</h2><Chart steps label="Booked result of the sales in ETH" base={0} baseName="Even" format={(v) => `${v > 0 ? '+' : ''}${Number(v.toPrecision(3)).toLocaleString('en-US', { maximumFractionDigits: 6 })}`} points={curve} /></>}
         <h2>Coins on the list</h2>
         <div className="scroll"><table className="ledger coins"><thead><tr><th>Coin</th><th className="n">Holds</th><th className="n">Paid</th><th className="n">Sells now for</th><th className="n">Change</th>{mine && <th><span className="sr">Actions</span></th>}</tr></thead><tbody>
           {held.map((h) => <tr key={h.coin}><th scope="row"><span className="coin"><Pic c={{ image: h.meta?.image ?? null, symbol: h.symbol }} /><span>{h.symbol}<small>{h.listed ? short(h.coin) : 'Agent may only sell'}</small></span></span></th>
@@ -142,7 +145,7 @@ function PenList({ pens, empty }: { pens: Address[]; empty: string }) {
   if (!data) return <p className="wait">Reading the pens…</p>
   return <div className="scroll"><table className="ledger"><thead><tr><th>Pen</th><th>Agent</th><th>State</th><th className="n">ETH inside</th><th className="n">Trades</th><th className="n">Result of its sales</th></tr></thead><tbody>{data.map(({ p, s }) => <tr key={p}><th scope="row"><A to={`/pen/${p}`}>{s.name}</A></th><td><A to={`/writer/${s.writer}`} className="mono">{short(s.writer)}</A></td><td>{s.capped ? 'Cap on' : Number(s.limits.expiry) * 1000 < Date.now() ? 'Ended' : 'Writing'}</td><td className="n">{eth(s.ethBalance)}</td><td className="n">{String(s.lineCount)}</td><td className={`n ${s.booked < 0n ? 'bad' : ''}`}>{signed(s.booked)}</td></tr>)}</tbody></table></div>
 }
-const NoHub = () => <p className="note">The INKgentic contract is not on Ink yet, so there are no pens to show. If you run this site, <A to="/deploy">put the contract on Ink</A>.</p>
+export const NoHub = () => <p className="note">The INKgentic contract is not on Ink yet, so there are no pens to show. If you run this site, <A to="/deploy">put the contract on Ink</A>.</p>
 
 export function Pens() {
   const { client, config, account } = useApp(), [look, setLook] = useState('')
@@ -159,22 +162,6 @@ export function Pens() {
       <h2>Look up an agent</h2><div className="inline look"><label>Agent’s address<input className="mono" value={look} onChange={(e) => setLook(e.target.value.trim())} placeholder="0x…" spellCheck={false} /></label>{isAddress(look) && <A className="btn line" to={`/writer/${look}`}>Show its record</A>}</div></>}
   </main>
 }
-export function WriterPage({ writer }: { writer: Address }) {
-  const { client, config } = useApp(), { data, error } = useLoad(async () => {
-    if (!config!.hub) return null
-    const pens = (await client!.readContract({ address: config!.hub!, abi: hubAbi as any, functionName: 'pensWrittenBy', args: [writer] })) as Address[]
-    const snaps = await Promise.all(pens.slice(-100).map(async (p) => ({ p, s: (await readPen(client, p)) as unknown as Snapshot })))
-    const used = snaps.filter((x) => x.s.lineCount > 0n)
-    return { used: used.map((x) => x.p).reverse(), idle: snaps.length - used.length, owners: new Set(used.map((x) => x.s.owner)).size, bought: used.reduce((t, x) => t + x.s.totalBought, 0n), booked: used.reduce((t, x) => t + x.s.booked, 0n) }
-  }, [client, writer])
-  return <main className="wrap page"><h1>What this agent wrote</h1><p className="lead mono long">{writer}</p>
-    {!config!.hub ? <NoHub /> : error ? <p className="bad">{error}</p> : !data ? <p className="wait">Reading from Ink…</p> : <>
-      <p className="lead">{data.used.length ? <>It traded for {data.owners} {data.owners === 1 ? 'owner' : 'owners'}, spent {eth(data.bought)} ETH on buys, and its sales booked <span className={data.booked < 0n ? 'bad' : ''}>{signed(data.booked)} ETH</span>.</> : 'It has not traded through a pen.'}</p>
-      <PenList pens={data.used} empty="No line is written by this key." />
-      <p className="fine">{data.idle > 0 && `${data.idle} more ${data.idle === 1 ? 'pen names' : 'pens name'} this agent but have no trades. `}Coins it still holds are not in the result. One person can open many wallets, so several owners do not prove several people.</p></>}
-  </main>
-}
-
 export function Deploy() {
   const { config, account } = useApp(), { busy, error, act } = useAct(), [made, setMade] = useState<string | null>(null)
   if (config!.hub) return <main className="wrap page"><h1>The contract is in place</h1><p>This site uses <Addr a={config!.hub} />.</p></main>

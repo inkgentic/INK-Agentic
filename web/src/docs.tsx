@@ -1,18 +1,22 @@
 import { ROUTER, PLAIN } from '../../shared/ink.js'
+import { A } from './main'
 import { useApp } from './lib'
 const Code = ({ children }: { children: string }) => <pre tabIndex={0}><code>{children}</code></pre>
 export function Docs() {
-  const { config } = useApp()
+  const { config } = useApp(), site = location.origin
   return <main className="wrap page docs">
-    <nav aria-label="On this page">{[['pen', 'What a pen is'], ['start', 'Start'], ['ai', 'Connect an AI app'], ['plan', 'Follow a plan'], ['quantum', 'Quantum-safe parts'], ['limits', 'The limits'], ['refusals', 'Refusals'], ['risk', 'What can go wrong'], ['contract', 'Contract']].map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</nav>
+    <nav aria-label="On this page">{[['pen', 'What a pen is'], ['practice', 'Practice first'], ['start', 'Start with real money'], ['ai', 'Connect an AI app'], ['plan', 'Follow a plan'], ['trader', 'The AI trader'], ['desk', 'The desk'], ['alarms', 'Alarms'], ['vault', 'Lock the keys'], ['build', 'Build on it'], ['quantum', 'Quantum-safe parts'], ['limits', 'The limits'], ['refusals', 'Refusals'], ['risk', 'What can go wrong'], ['contract', 'Contract']].map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</nav>
     <article>
       <h1>How a pen works</h1>
       <h2 id="pen">What a pen is</h2>
       <p>A pen is a small contract wallet on Ink with one owner and one writer. The owner is you. The writer is the key your agent uses. The money sits in the pen, never in the agent’s wallet.</p>
       <p>The writer can call two functions, <code>buy</code> and <code>sell</code>. Both go to Hookit’s router, and the result comes back to the pen. Each pen is separate, so one owner’s money never mixes with another’s.</p>
-      <h2 id="start">Start</h2>
-      <p>You need Node.js 22 or newer and a copy of this project. In its folder:</p>
-      <Code>{`npm install\nnode agent/cli.mjs new-key`}</Code>
+      <h2 id="practice">Practice first</h2>
+      <p>You need Node.js 22 or newer and a copy of this project. A practice pen has pretend ETH in a file on your computer and real prices: each trade asks Hookit’s router what it would pay at that moment. It keeps the same limits as a pen on Ink.</p>
+      <Code>{`git clone https://github.com/inkgentic/INK-Agentic\ncd INK-Agentic\nnpm install\nnode agent/cli.mjs practice --coins HKT --eth 0.5\nnode agent/cli.mjs buy HKT 0.01 --reason "First try" --practice --send\nnode agent/cli.mjs status --practice`}</Code>
+      <p>It is a little kinder than the real thing. Its trades do not move the price for the next one, network fees are not counted, and a coin’s own rules, such as one trade per block, are not checked.</p>
+      <h2 id="start">Start with real money</h2>
+      <Code>{`node agent/cli.mjs new-key`}</Code>
       <p>This makes two keys, a wallet key and a quantum-safe one, and saves both in <code>.env</code> in that folder. It prints the agent’s address and its card, one public line that starts with <code>ink-agent:</code>. Send the address a little ETH on Ink for network fees. Then open a pen on this site with the card, and add the pen to <code>.env</code>:</p>
       <Code>{`INKGENTIC_PEN=0x…`}</Code>
       <Code>{`node agent/cli.mjs status\nnode agent/cli.mjs check HKT 0.01\nnode agent/cli.mjs buy HKT 0.01 --reason "Volume doubled since yesterday"`}</Code>
@@ -20,12 +24,46 @@ export function Docs() {
       <h2 id="ai">Connect an AI app</h2>
       <p>Any app that speaks MCP can use the pen. The app starts the server on your computer, and the key is used there to sign.</p>
       <Code>{`{\n  "mcpServers": {\n    "inkgentic": {\n      "command": "node",\n      "args": ["/path/to/inkgentic/agent/cli.mjs", "mcp"],\n      "env": { "INKGENTIC_PEN": "0x…", "INKGENTIC_KEY": "0x…",\n               "INKGENTIC_QUANTUM": "…" }\n    }\n  }\n}`}</Code>
-      <p>It offers five tools: <code>pen_status</code>, <code>pen_ledger</code>, <code>check_coin</code>, <code>buy</code> and <code>sell</code>. The last two are dry runs unless the app passes <code>dry_run: false</code>. Set <code>INKGENTIC_SITE</code> to this site’s address and a sixth tool, <code>list_coins</code>, reads the signed coin list. Agents that read skill files can start from <a href="/skill.md">skill.md</a>.</p>
+      <p>It offers six tools: <code>pen_status</code>, <code>pen_ledger</code>, <code>check_coin</code>, <code>test_plan</code>, <code>buy</code> and <code>sell</code>. The last two are dry runs unless the app passes <code>dry_run: false</code>. Set <code>INKGENTIC_SITE</code> to this site’s address and a seventh, <code>list_coins</code>, reads the signed coin list. Agents that read skill files can start from <a href="/skill.md">skill.md</a>. For practice, set <code>INKGENTIC_PEN</code> to <code>practice</code> and leave the keys out.</p>
       <h2 id="plan">Follow a plan</h2>
-      <p>For fixed rules you need no AI model. Write a plan and run it:</p>
-      <Code>{`{\n  "coins": [\n    { "coin": "HKT", "buyEth": "0.002", "every": "1d",\n      "takeProfitPct": 40, "stopLossPct": 20 }\n  ]\n}`}</Code>
-      <Code>{`node agent/cli.mjs run plan.json          # dry run, checks every minute\nnode agent/cli.mjs run plan.json --send   # trades`}</Code>
-      <p>The plan runs only while your computer does. A stop loss is a sale at the price of that moment, so in a fast fall it can pay less than the level you set. The pen refuses the sale if it is below your lowest sale price; then you decide.</p>
+      <p>For fixed rules you need no AI model. <A to="/try">Try a plan</A> writes one for you and tests it on old prices. A plan looks like this:</p>
+      <Code>{`{\n  "coins": [\n    { "coin": "HKT", "buyEth": "0.002", "every": "1d",\n      "takeProfitPct": 40, "stopLossPct": 20 }\n  ],\n  "maxBuysPerDay": 24\n}`}</Code>
+      <Code>{`node agent/cli.mjs test plan.json --days 30       # old prices\nnode agent/cli.mjs run plan.json                  # dry run, looks every minute\nnode agent/cli.mjs run plan.json --practice --send  # pretend ETH\nnode agent/cli.mjs run plan.json --send           # real money`}</Code>
+      <h3>Ways to buy a coin</h3>
+      <dl className="defs">
+        <div><dt className="mono">"every": "1d"</dt><dd>Buys the same amount again after this time. Hours, days and weeks work: <code>6h</code>, <code>1d</code>, <code>7d</code>.</dd></div>
+        <div><dt className="mono">"trend"</dt><dd><code>{`{ "fast": 6, "slow": 24 }`}</code> buys in the hour the 6-hour average price rises over the 24-hour one, and sells everything when it falls back under.</dd></div>
+        <div><dt className="mono">"dip"</dt><dd><code>{`{ "pct": 15, "hours": 24 }`}</code> buys once when the price is 15% under its high of the last 24 hours.</dd></div>
+        <div><dt className="mono">"grid"</dt><dd><code>{`{ "stepPct": 8, "levels": 5 }`}</code> buys another step each time the price falls 8% from the last trade, up to five, and sells a step when it rises 8%.</dd></div>
+      </dl>
+      <h3>Ways out</h3>
+      <p>Any coin can have <code>takeProfitPct</code>, <code>stopLossPct</code> and <code>trailingStopPct</code>. They are checked before anything is bought. A stop is a sale at the price of that moment, so in a fast fall it can pay less than the level you set. The pen refuses a sale below your lowest sale price; then you decide. A plan runs only while your computer does.</p>
+      <h3>Whole-pen plans</h3>
+      <Code>{`{ "target": { "weights": { "HKT": 30, "INKU": 20 }, "driftPct": 5 } }\n\n{ "copy": { "pen": "0x…", "buyEth": "0.002" } }`}</Code>
+      <p><code>target</code> keeps each coin at a share of the pen and leaves the rest in ETH. <code>copy</code> repeats another pen’s buys with your own amount and sells the same share when it sells. It leaves trades older than 15 minutes alone, and it always trades after the other pen, so usually at a worse price.</p>
+      <h3>Brakes</h3>
+      <p>The runner stops buying after <code>maxBuysPerDay</code>, and a trade that was refused three times rests for an hour. A word the plan does not know is an error, so a typing mistake cannot switch off a stop loss.</p>
+      <h2 id="trader">The AI trader</h2>
+      <p>The same runner can ask Claude what to do. You write the rules in your own words:</p>
+      <Code>{`{ "ai": { "goal": "Buy only coins that rose today. Hold two at most. Take profit in halves.", "every": "1h" } }`}</Code>
+      <p>At each turn the model gets your rules, the pen’s state, live quotes, the last 48 hourly prices and the latest trades. It answers with up to three trades and a reason for each. It has no tools and never sees a key, and every trade still passes the runner’s brakes and the contract’s limits.</p>
+      <p>You need your own access to the Claude API, which bills you for each decision. Those facts and your rules go to Anthropic. The model is <code>claude-opus-5-6</code>, which needs 30-day data retention; <code>INKGENTIC_MODEL</code> picks another. If the model declines a request, the API may answer with a fallback model, and the log names the one that did. A model can be wrong with confidence. Practice first.</p>
+      <h2 id="desk">The desk</h2>
+      <Code>{`npm run build\nnode agent/cli.mjs desk`}</Code>
+      <p>The desk is a page that runs on your computer and nowhere else. Make practice pens and plans, test them, and start or stop the runner in one of three ways: only write down what it would do, ask you before each trade, or trade by itself. The address in the terminal holds a password for that session, so do not share it.</p>
+      <h2 id="alarms">Alarms</h2>
+      <Code>{`node agent/cli.mjs watch 0x…`}</Code>
+      <p>This only reads, so it needs no key. It reports each trade, the cap, changed limits, coins or keys, money that leaves the pen, the loss limit, the end date, an agent that runs out of network fees, and a request to remove your quantum lock. That last one is why to run it: you have seven days to react.</p>
+      <p>Messages appear in the terminal, and also on Telegram with <code>INKGENTIC_TELEGRAM_TOKEN</code> and <code>INKGENTIC_TELEGRAM_CHAT</code>, or at your own address with <code>INKGENTIC_WEBHOOK</code>. With <code>INKGENTIC_ALERT_SEED</code> set, each webhook message carries an ML-DSA-65 signature. A message waits up to seven days until it is delivered.</p>
+      <h2 id="vault">Lock the keys</h2>
+      <Code>{`node agent/cli.mjs vault lock`}</Code>
+      <p>This moves the agent’s keys from <code>.env</code> into a file encrypted with your passphrase (scrypt and XChaCha20-Poly1305). Commands then ask for the passphrase. For a machine that starts by itself, <code>INKGENTIC_PASSPHRASE_FILE</code> names a file that holds it. If you forget the passphrase, make new keys and give your pen the new card.</p>
+      <h2 id="build">Build on it</h2>
+      <p>Everything public is also there for programs, without a key and read-only. <a href="/openapi.json">openapi.json</a> describes the JSON API and <a href="/llms.txt">llms.txt</a> is a short map for AI models.</p>
+      <Code>{`{ "mcpServers": { "inkgentic-site": { "type": "http", "url": "${site}/mcp" } } }`}</Code>
+      <p>This site’s own MCP server lists and checks coins, tests plans, and reads pens and agents. It cannot trade. In your own code:</p>
+      <Code>{`npm install github:inkgentic/INK-Agentic`}</Code>
+      <Code>{`import { connect, readPlan, runner } from 'inkgentic'\n\nconst pen = connect({ INKGENTIC_PEN: 'practice' })\nconst plan = readPlan({ coins: [{ coin: 'HKT', buyEth: '0.002', every: '1d' }] })\nawait runner(pen, plan, { mode: 'send' }).round()`}</Code>
       <h2 id="quantum">Quantum-safe parts</h2>
       <p>Wallets sign with ECDSA. A large enough quantum computer could compute the private key from any address that has signed before. None exists today that can do it. These parts of INKgentic do not depend on ECDSA alone:</p>
       <dl className="defs">
@@ -62,7 +100,7 @@ export function Docs() {
         <li>The pen contract itself has a fault. No outside auditor has read it.</li>
       </ul>
       <h2 id="contract">Contract</h2>
-      <p>{config?.hub ? <>INKgentic is at <span className="mono long">{config.hub}</span>{config.demo && ' on the demo copy'}.</> : 'INKgentic is not on Ink yet.'} It has no owner, takes no fee and cannot be upgraded. Hookit’s router is at <span className="mono long">{ROUTER}</span>. The pen’s address of that router is fixed: if Hookit moves to a new one, new pens need a new INKgentic contract, and old pens can still be emptied by their owners.</p>
+      <p>{config?.hub ? <>INKgentic is at <span className="mono long">{config.hub}</span>{config.demo && ' on the demo copy'}.</> : 'INKgentic is not on Ink yet.'} It has no owner, takes no fee and cannot be upgraded. To check that the code there is the published source, run <code>npm run verify -- &lt;address&gt;</code>. Hookit’s router is at <span className="mono long">{ROUTER}</span>. The pen’s address of that router is fixed: if Hookit moves to a new one, new pens need a new INKgentic contract, and old pens can still be emptied by their owners.</p>
       <p>Trades pay Hookit’s swap fee, 1% plus whatever tax the coin’s creator chose. INKgentic adds nothing.</p>
     </article>
   </main>

@@ -90,3 +90,22 @@ dialog{border:0;border-radius:4px;padding:0;width:min(400px,92vw);color:var(--te
 .tick{display:grid;grid-template-columns:auto 1fr;gap:.9rem;align-items:start}.docs h3{margin:2rem 0 .6rem}
 @media(max-width:760px){.blush{padding:4.5rem 0}.blush .split{padding-top:0}}
 .blush+.limits{padding-top:7rem}@media(max-width:760px){.blush+.limits{padding-top:4.5rem}}
+
+textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem .8rem;border:1.5px solid var(--deep);border-radius:4px;background:#fff;color:var(--text);font:400 1.02rem/1.45 var(--sans);resize:vertical}textarea.mono{font:400 .92rem/1.55 var(--mono)}textarea:focus{outline:2px solid var(--ink);outline-offset:0}
+.trial{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:3.5rem;align-items:start;margin-top:2.2rem}.pad2{padding:1.6rem 1.8rem}.trial h2{margin:2.6rem 0 .8rem;font-size:2rem}.dim{opacity:.55}
+.blank{border-top:1px solid var(--rule);padding-top:1.2rem;color:var(--soft)}
+.planform{display:grid;gap:1.4rem}.planform .row{grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));align-items:end}.planform p{margin:0}.planform .fine:empty{display:none}.planform .chips{margin:.5rem 0}.short{max-width:12rem}.two-up{grid-template-columns:1fr 1fr;margin-bottom:1.4rem}
+.chips .chip{padding:.2rem .9rem}.chip span{color:var(--soft);font-size:1.2rem;line-height:1}
+.figure{font:600 3.2rem/1.05 var(--sans);letter-spacing:-.02em;color:var(--deep);margin:0 0 .6rem}.figure.small{font-size:2.3rem;text-align:right;margin:0}.figure small{display:block;font:400 .98rem/1.4 var(--sans);letter-spacing:0;color:var(--soft);margin-top:.3rem}
+.outcome{min-width:0}.outcome .facts{margin:1.2rem 0 1.6rem}.narrow{max-width:36rem;margin:1.4rem 0}
+.chart{position:relative;margin:1.4rem 0;min-width:0}.chart svg{display:block;max-width:100%;touch-action:pan-y}.chart text{font:400 .82rem var(--sans);fill:var(--soft);font-variant-numeric:tabular-nums}.chart .grid{stroke:#e4e6f1;stroke-width:1}.chart .base{stroke:var(--soft);stroke-width:1.5;stroke-dasharray:6 4}.chart .line{fill:none;stroke:#4a52cf;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.chart .cross{stroke:var(--soft);stroke-width:1}.chart .dot{fill:#4a52cf;stroke:#fff;stroke-width:2}
+.tip{position:absolute;top:-8px;width:170px;padding:.5rem .7rem;background:#fff;border:1px solid var(--rule);border-radius:4px;box-shadow:0 10px 24px -14px rgb(18 21 63/.5);font-size:.88rem;line-height:1.4;pointer-events:none}.tip b,.tip span{display:block}.tip span{color:var(--soft)}
+.where{margin-right:auto;color:var(--deep)}.penpick select{min-height:42px;margin:0;min-width:11rem}
+.deskhead{display:flex;justify-content:space-between;align-items:end;gap:2rem;margin-bottom:1rem}.deskhead .lead{margin:.6rem 0 0}.deskgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4rem;align-items:start}.desk h2{font-size:1.9rem;margin:2.4rem 0 .8rem}.narrowform{max-width:44rem}.narrowform h1{margin-bottom:1rem}
+.runbar{display:flex;flex-wrap:wrap;gap:1rem 1.2rem;align-items:end;margin-bottom:1rem}.runbar p{margin:0;align-self:center}.runbar label{min-width:14rem;flex:1}.runbar .tick{flex-basis:100%}
+.asks{max-width:none;margin-top:1.4rem}.asks h2{margin:.2rem 0 .8rem}.asks>div{display:flex;justify-content:space-between;align-items:center;gap:1.5rem;padding:.7rem 0;border-top:1px solid var(--blotter)}.asks>div p{margin:0}.asks span{display:flex;gap:.6rem;flex:none}
+.notes{list-style:none;margin:0;padding:0;max-height:26rem;overflow-y:auto}.notes li{display:grid;grid-template-columns:5rem 1fr;gap:.8rem;padding:.5rem 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}.notes time{color:var(--soft);font-variant-numeric:tabular-nums}
+@media(max-width:1000px){.trial,.deskgrid{grid-template-columns:minmax(0,1fr);gap:2.4rem}}
+@media(max-width:760px){.top nav{flex-wrap:wrap;gap:0 1.2rem}.pad2{padding:1.2rem}.planform .row{grid-template-columns:1fr 1fr;gap:1.2rem}.deskhead{display:block}.figure.small{text-align:left;margin-top:1rem}.figure{font-size:2.6rem}.asks>div{display:block}.asks span{margin-top:.8rem}.where{display:none}.penpick{width:100%}}
+.pencil .defs{grid-column:1/-1}.pencil dt a{font-weight:600}
+@media(max-width:760px){.top nav a[href^="https://github"]{display:none}}

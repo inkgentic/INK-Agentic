@@ -1,16 +1,6 @@
-import solc from 'solc'
-import { readFileSync, writeFileSync } from 'node:fs'
-// line endings end up in the bytecode's metadata hash, so a Windows checkout must not change them
-const read = (f) => readFileSync(new URL(`../contracts/${f}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
-const input = {
-  language: 'Solidity',
-  sources: { 'Inkgentic.sol': { content: read('Inkgentic.sol') }, 'Lms.sol': { content: read('Lms.sol') } },
-  settings: { viaIR: true, evmVersion: 'cancun', optimizer: { enabled: true, runs: 400 }, outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object', 'storageLayout'] } } },
-}
-const out = JSON.parse(solc.compile(JSON.stringify(input)))
-for (const e of out.errors ?? []) console.error(e.formattedMessage)
-if (out.errors?.some((e) => e.severity === 'error')) process.exit(1)
-const { Inkgentic, Pen } = out.contracts['Inkgentic.sol'], { QuantumCheck } = out.contracts['Lms.sol']
+import { writeFileSync } from 'node:fs'
+import { compiler, contracts } from './solidity.mjs'
+const { Inkgentic, Pen } = contracts['Inkgentic.sol'], { QuantumCheck } = contracts['Lms.sol']
 // opening a pen can fail inside the pen, so the hub's ABI carries the pen's errors too
 Inkgentic.abi.push(...Pen.abi.filter((x) => x.type === 'error'))
 const slot = Pen.storageLayout.storage.find((x) => x.label === 'writerKey').slot
@@ -23,4 +13,4 @@ export const writerKeySlot = ${slot}n
 writeFileSync(new URL('../shared/bytecode.js', import.meta.url), `${note}export const hubBytecode = '0x${Inkgentic.evm.bytecode.object}'\n`)
 writeFileSync(new URL('../shared/check-bytecode.js', import.meta.url), `${note}export const checkBytecode = '0x${QuantumCheck.evm.bytecode.object}'\n`)
 const size = (c, k) => c.evm[k].object.length / 2
-console.log(`Pen ${size(Pen, 'deployedBytecode')} bytes, hub ${size(Inkgentic, 'deployedBytecode')} (init ${size(Inkgentic, 'bytecode')}), check ${size(QuantumCheck, 'deployedBytecode')}; ${solc.version()}`)
+console.log(`Pen ${size(Pen, 'deployedBytecode')} bytes, hub ${size(Inkgentic, 'deployedBytecode')} (init ${size(Inkgentic, 'bytecode')}), check ${size(QuantumCheck, 'deployedBytecode')}; ${compiler}`)

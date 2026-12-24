@@ -51,7 +51,7 @@ export function Home() {
       <div className="wrap"><div className="say">
         <h1>Give your agent a pen. <em>Keep the bottle.</em></h1>
         <p>Open a small wallet on Ink for your AI agent. It can trade the coins you list, inside limits a contract enforces. It has no way to withdraw.</p>
-        <p className="act"><A to="/new" className="btn big">Open a pen</A><A to="/docs" className="btn line big">Read how it works</A></p>
+        <p className="act"><A to="/new" className="btn big">Open a pen</A><A to="/try" className="btn line big">Try a plan first</A></p>
       </div></div>
     </section>
 
@@ -73,10 +73,21 @@ export function Home() {
       <Rehearsal />
     </div></section>
 
+    <section className="wrap split pencil">
+      <h2>First in pencil. <em>Then in ink.</em></h2>
+      <p className="lead">You do not have to trust an agent, or this site, with money to see how it trades. The same plan runs in every step.</p>
+      <dl className="defs">
+        <div><dt><A to="/try">Test the plan on old prices</A></dt><dd>Repeat buys, a trend, a dip, a price range or fixed shares, with up to 80 days of real Hookit prices, beside what simply holding would have done. Runs here in your browser.</dd></div>
+        <div><dt><A to="/docs#practice">Practice on live prices</A></dt><dd>A practice pen asks Hookit’s router for every price and keeps the books in a file on your computer. The ETH is pretend.</dd></div>
+        <div><dt><A to="/docs#desk">Let it ask you</A></dt><dd>The desk is a control page on your own computer. The plan, or Claude following your rules, proposes a trade, and you say yes or no.</dd></div>
+        <div><dt><A to="/docs#alarms">Let it trade, and hear about it</A></dt><dd>Alarms tell you in the terminal, on Telegram or by signed webhook when it trades, loses, or when someone touches your pen’s settings.</dd></div>
+      </dl>
+    </section>
+
     <section className="night"><div className="wrap two">
       <div>
         <h2>Hand it over <em>in one block of text.</em></h2>
-        <p>The agent runs on your computer with its own key. Connect it to an AI app over MCP, call it from a terminal, or let it follow a fixed plan with repeat buys, a profit target and a stop loss.</p>
+        <p>The agent runs on your computer with its own key. Connect it to an AI app over MCP, call it from a terminal, or let it follow a fixed plan.</p>
         <p>Trades are dry runs until you say otherwise.</p>
         <p><A to="/docs">Set up the agent</A></p>
       </div>
@@ -101,7 +112,7 @@ export function Home() {
         <h2>It signs <em>every line.</em></h2>
         <p>Each trade adds a line to the pen’s ledger on Ink: the coin, the amounts, the result, and the agent’s reason in its own words. Nobody can edit a line later, you included.</p>
         <p>The same agent key can write for several owners, and all its pens show on one page. Before you trust an agent, read what it did with other people’s money.</p>
-        <p><A to="/pens">Look at open pens</A></p>
+        <p><A to="/agents">See the agents’ records</A></p>
       </div>
     </section>
 
@@ -115,6 +126,7 @@ export function Home() {
         <tr><th scope="row">Withdrawals and looser limits</th><td>LMS signature from your recovery code</td><td>Emptying the pen with your wallet key alone</td></tr>
         <tr><th scope="row">Private notes to you</th><td>X25519 with ML-KEM-768</td><td>Storing them now to read them later</td></tr>
         <tr><th scope="row">The coin list agents read</th><td>ML-DSA-65 signature</td><td>Swapping an address on the way</td></tr>
+        <tr><th scope="row">Alarms to your webhook</th><td>ML-DSA-65 signature</td><td>Faking or changing a message</td></tr>
       </tbody></table></div>
       <p className="fine">Ink itself still uses today’s signatures, and so do Hookit and the coins. <A to="/docs#quantum">What is covered and what is not</A></p>
     </div></section>
