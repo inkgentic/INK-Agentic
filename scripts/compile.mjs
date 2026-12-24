@@ -1,6 +1,7 @@
 import solc from 'solc'
 import { readFileSync, writeFileSync } from 'node:fs'
-const read = (f) => readFileSync(new URL(`../contracts/${f}`, import.meta.url), 'utf8')
+// line endings end up in the bytecode's metadata hash, so a Windows checkout must not change them
+const read = (f) => readFileSync(new URL(`../contracts/${f}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const input = {
   language: 'Solidity',
   sources: { 'Inkgentic.sol': { content: read('Inkgentic.sol') }, 'Lms.sol': { content: read('Lms.sol') } },

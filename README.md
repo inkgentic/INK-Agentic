@@ -56,7 +56,7 @@ The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is opt
 | `agent/` | CLI, MCP server and a runner for fixed plans |
 | `server/` | Serves the site and a cached coin list from Hookit |
 | `web/` | The site |
-| `test/` | Contract, agent and plan tests, `npm test` (`-- --fresh` uses a new Ink block) |
+| `test/` | Contract, agent and plan tests, `npm test` (`-- --fresh` uses today's Ink instead of the saved block) |
 | `art/desk.py` | The hero picture, for Blender 4.3 |
 
 ## Known limits

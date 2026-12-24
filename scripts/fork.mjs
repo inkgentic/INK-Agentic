@@ -15,7 +15,7 @@ export const account = (i) => mnemonicToAccount(PHRASE, { addressIndex: i })
 
 export async function fork(port, { quiet = true } = {}) {
   const url = `http://127.0.0.1:${port}`
-  const child = spawn(bin, ['--port', String(port), '--fork-url', process.env.INK_RPC ?? RPC, '--chain-id', '57073', '--silent', ...(process.env.INK_BLOCK ? ['--fork-block-number', process.env.INK_BLOCK] : [])], { stdio: quiet ? 'ignore' : 'inherit' })
+  const child = spawn(bin, ['--port', String(port), '--fork-url', process.env.INK_RPC ?? RPC, '--chain-id', '57073', '--silent', ...(process.env.INK_TIME ? ['--timestamp', process.env.INK_TIME] : []), ...(process.env.INK_BLOCK ? ['--fork-block-number', process.env.INK_BLOCK] : [])], { stdio: quiet ? 'ignore' : 'inherit' })
   const stop = () => child.kill()
   process.once('exit', stop)
   const transport = http(url, { timeout: 60_000, retryCount: 0 })

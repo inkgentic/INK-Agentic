@@ -2,9 +2,12 @@
 // parallel test files share the same reads instead of each fetching thousands of storage slots.
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { RPC } from '../shared/ink.js'
 
 const dir = new URL('../node_modules/.cache/inkgentic/', import.meta.url)
+// One Ink block's answers, kept in the repository so that a clean checkout tests the same state, fast.
+const SNAPSHOT = new URL('../test/ink-block.json.gz', import.meta.url)
 const KEEP = 12 * 3600_000
 
 async function upstream(body) {
@@ -19,10 +22,11 @@ async function upstream(body) {
   }
 }
 
-export async function rpcCache({ fresh = false, name = 'fork' } = {}) {
+export async function rpcCache({ fresh = false, name = 'fork', snapshot = false } = {}) {
   const file = new URL(`${name}.json`, dir)
   let saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
-  if (fresh || !saved || Date.now() - saved.at > KEEP) {
+  if (snapshot && !fresh) saved = JSON.parse(gunzipSync(readFileSync(SNAPSHOT)))
+  else if (fresh || !saved || Date.now() - saved.at > KEEP) {
     const { result } = await upstream({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] })
     const old = saved
     saved = { at: Date.now(), block: Number(result) - 5, answers: {} }
@@ -69,7 +73,11 @@ export async function rpcCache({ fresh = false, name = 'fork' } = {}) {
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   return {
-    url: `http://127.0.0.1:${server.address().port}`, block: saved.block, get fetched() { return fetched }, get slowest() { return slowest },
+    url: `http://127.0.0.1:${server.address().port}`, block: saved.block,
+    /** Makes these answers the snapshot in the repository. */
+    keep() { writeFileSync(SNAPSHOT, gzipSync(JSON.stringify(saved), { level: 9 })) },
+    async time() { const j = await one({ id: 1, method: 'eth_getBlockByNumber', params: [`0x${saved.block.toString(16)}`, false] }); return Number(j.result.timestamp) },
+    get fetched() { return fetched }, get slowest() { return slowest },
     close() { clearInterval(autosave); save(); server.close(); server.closeAllConnections() },
   }
 }
