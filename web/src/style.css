@@ -110,3 +110,6 @@ textarea{display:block;width:100%;margin-top:.4rem;padding:.7rem .8rem;border:1.
 .pencil .defs{grid-column:1/-1}.pencil dt a{font-weight:600}
 @media(max-width:760px){.top nav a[href^="https://"]{display:none}}
 .token{background:var(--deep);color:#e8eafc;padding:1.6rem 0}.token .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 2rem}.token p{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1.2rem}.token b{font:400 1.5rem/1.2 var(--disp);color:#fff}.token a,.token .text{color:var(--blotter)}.token .fine{color:#b9bfe6;flex-basis:100%}
+.purse{padding-bottom:0}.purse .defs{grid-column:1/-1}.purse dt a{font-weight:600}.ledger code,.blank code,.note code{overflow-wrap:anywhere}
+.purse>.note{grid-column:1/-1}
+@media(max-width:760px){.ledger.wide{min-width:34rem}.top nav{gap:0 .85rem;font-size:.95rem}}

@@ -12,10 +12,15 @@ const only = (o, keys, what) => { if (!o || typeof o !== 'object' || Array.isArr
 const ENTRIES = ['every', 'trend', 'grid', 'dip']
 /** Checks a plan and fills in what may be left out. A word it does not know is an error, not ignored. */
 export function readPlan(json) {
-  only(json, ['coins', 'target', 'copy', 'ai', 'maxBuysPerDay'], 'The plan')
+  only(json, ['coins', 'target', 'copy', 'ai', 'maxBuysPerDay', 'maxSharePct', 'pauseAfterLosses'], 'The plan')
   const kinds = ['coins', 'target', 'copy', 'ai'].filter((k) => json[k] !== undefined)
   if (kinds.length !== 1) fail('A plan needs exactly one of "coins", "target", "copy" or "ai".')
   const plan = { kind: kinds[0], maxBuysPerDay: json.maxBuysPerDay === undefined ? 24 : between(json.maxBuysPerDay, 1, 1000, 'maxBuysPerDay') }
+  if (json.maxSharePct !== undefined) plan.maxSharePct = between(json.maxSharePct, 1, 100, 'maxSharePct')
+  if (json.pauseAfterLosses !== undefined) {
+    only(json.pauseAfterLosses, ['count', 'hours'], 'pauseAfterLosses')
+    plan.pauseAfterLosses = { count: between(json.pauseAfterLosses.count, 1, 100, 'pauseAfterLosses.count'), hours: between(json.pauseAfterLosses.hours, 1, 720, 'pauseAfterLosses.hours') }
+  }
   if (json.coins) {
     if (!Array.isArray(json.coins) || !json.coins.length) fail('A plan needs a "coins" list.')
     plan.rules = json.coins.map((c) => {
@@ -140,6 +145,22 @@ export function rebalance({ weights, driftPct }, { eth, coins, most }) {
   return spend > 0.00001 ? { side: 'buy', coin: under.c.coin, amount: spend.toFixed(8), reason: `Rebalance: ${under.name} is ${round(under.is, 1)}% of the pen, target ${under.share}%` } : null
 }
 
+/**
+ * Why a plan should not buy now, or null. Worked out from the ledger alone, so a restart does not forget it.
+ * sales: the agent's own, oldest first, with at and result. worth and total: this coin and the whole pen. Amounts in one unit.
+ */
+export function brake(plan, { sales, now, worth, total, spend }) {
+  const p = plan.pauseAfterLosses
+  if (p) {
+    let row = 0
+    for (let i = sales.length - 1; i >= 0 && sales[i].result < 0; i--) row++
+    const until = row >= p.count ? Number(sales.at(-1).at) + p.hours * HOUR : 0
+    if (until > now) return { name: 'PauseAfterLosses', text: `${row} losing sales in a row, so no buys for ${p.hours} hours after the last` }
+  }
+  if (plan.maxSharePct && total > 0 && ((worth + spend) / total) * 100 > plan.maxSharePct) return { name: 'OverShare', text: `This buy would make it more than ${plan.maxSharePct}% of the pen` }
+  return null
+}
+
 /** How much of its coins a followed pen sold in each line. Lines oldest first. */
 export function shares(lines) {
   const held = new Map()
@@ -168,7 +189,7 @@ export function backtest(plan, series, { eth: startEth = 0.1, costPct = {}, limi
   const first = Math.max(...names.map((n) => books.get(n).candles[0].t)), last = Math.min(...names.map((n) => books.get(n).candles.at(-1).t))
   const perBuy = limits.perBuy ?? Infinity, perDay = limits.perDay ?? Infinity, maxLoss = limits.maxLoss ?? Infinity, floor = 1 - (limits.maxSaleLossPct ?? 100) / 100
   let eth = startEth, booked = 0, day = -1, spent = 0, buys = 0, peak = startEth, drop = 0
-  const trades = [], refused = {}, curve = []
+  const trades = [], refused = {}, curve = [], closed = []
   const no = (why) => { refused[why] = (refused[why] ?? 0) + 1 }
   const run = (n, todo, price, t) => {
     const b = books.get(n), fee = feeOf(n), today = Math.floor(t / 86400)
@@ -180,6 +201,8 @@ export function backtest(plan, series, { eth: startEth = 0.1, costPct = {}, limi
       if (spent + pay > perDay + 1e-15) return no('OverPerDay')
       if (buys >= plan.maxBuysPerDay) return no('TooManyBuys')
       if (pay > eth) return no('NotEnoughEth')
+      const stop = brake(plan, { sales: closed, now: t, worth: b.held * price * (1 - fee), spend: pay, total: eth + names.reduce((s, x) => s + books.get(x).held * (books.get(x).mark ?? 0) * (1 - feeOf(x)), 0) })
+      if (stop) return no(stop.name)
       const coins = (pay * (1 - fee)) / price
       eth -= pay; spent += pay; buys++; b.held += coins; b.cost += pay
       b.lines.push({ kind: 0, at: t, coinAmount: coins, ethAmount: pay })
@@ -189,6 +212,7 @@ export function backtest(plan, series, { eth: startEth = 0.1, costPct = {}, limi
       if (!(coins > 0)) return
       if (got < cost * floor) return no('SaleTooFarBelowCost')
       eth += got; booked += got - cost
+      closed.push({ at: t, result: got - cost })
       b.held = share === 1 ? 0 : b.held - coins; b.cost = share === 1 ? 0 : b.cost - cost
       b.lines.push({ kind: 1, at: t, coinAmount: coins, ethAmount: got })
       trades.push({ t, side: 'sell', coin: n, eth: got, coins, result: got - cost, reason: todo.reason })

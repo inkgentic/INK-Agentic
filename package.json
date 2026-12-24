@@ -1,6 +1,6 @@
 {
   "name": "inkgentic",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Give an AI agent a pen, not the bottle: contract-enforced trading limits on Ink, with quantum-safe signatures.",
@@ -22,7 +22,9 @@
     "desk": "node agent/cli.mjs desk",
     "verify": "node scripts/verify.mjs",
     "deploy": "node scripts/deploy.mjs",
-    "deploy:send": "node scripts/deploy.mjs --send"
+    "deploy:send": "node scripts/deploy.mjs --send",
+    "deploy:agents": "node scripts/deploy-agents.mjs",
+    "deploy:agents:send": "node scripts/deploy-agents.mjs --send"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -31,6 +33,7 @@
     "@fontsource/dm-mono": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.2",
     "@noble/hashes": "^2.5.1",
     "@noble/post-quantum": "^0.8.1",
     "react": "^19.3.1",

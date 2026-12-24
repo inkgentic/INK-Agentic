@@ -7,6 +7,7 @@ import { toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { connect, explain, pickCoins, Plain, signedCoins } from './core.mjs'
 import { unlock } from './vault.mjs'
+import { HELP as OFFICE_HELP, mine as isOffice, run as office } from './office-cli.mjs'
 
 const HELP = `inkgentic: trade with a pen on Ink
 
@@ -37,9 +38,11 @@ Look
   coins <site>                     a site's coin list, after checking its signature
   mcp                              start the MCP server for an AI app
 
-Reads INKGENTIC_PEN, INKGENTIC_KEY, INKGENTIC_QUANTUM and INKGENTIC_RPC from the environment or .env.`
+${OFFICE_HELP}
 
-const OPTIONS = Object.fromEntries(['reason', 'private', 'key', 'slippage', 'coins', 'eth', 'name', 'per-buy', 'per-day', 'max-loss', 'days', 'port'].map((k) => [k, { type: 'string' }]).concat(['send', 'once', 'replace', 'practice'].map((k) => [k, { type: 'boolean' }])))
+Reads INKGENTIC_PEN, INKGENTIC_PURSE, INKGENTIC_KEY, INKGENTIC_QUANTUM and INKGENTIC_RPC from the environment or .env.`
+
+const OPTIONS = Object.fromEntries(['reason', 'private', 'key', 'slippage', 'coins', 'eth', 'name', 'per-buy', 'per-day', 'max-loss', 'days', 'port', 'host', 'url', 'text', 'max', 'out', 'brief', 'judge', 'file'].map((k) => [k, { type: 'string' }]).concat(['send', 'once', 'replace', 'practice'].map((k) => [k, { type: 'boolean' }])))
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch (e) { throw new Plain(e.code === 'ENOENT' ? `There is no file ${file}.` : `${file} is not valid JSON: ${e.message}`) } }
 const money = (n) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
 
@@ -97,12 +100,13 @@ async function main() {
   }
   if (cmd === 'desk') { if (!o.practice) await unlock().catch((e) => { console.error(`${explain(e)} The desk opens without the agent's keys.`) }); return (await import('./desk.mjs')).openDesk({ port: Number(o.port ?? 4180) }) }
 
-  if (!/^practice/.test(env.INKGENTIC_PEN ?? '')) await unlock()
+  if (!/^practice/.test(env.INKGENTIC_PEN ?? '') && !['ink', 'report', 'agents', 'agent', 'jobs', 'job', 'purse'].includes(cmd)) await unlock()
   if (cmd === 'card') {
     if (!env.INKGENTIC_KEY || !env.INKGENTIC_QUANTUM) throw new Plain('There are no agent keys here. Make them with new-key.')
     const k = env.INKGENTIC_KEY
     return console.log(toCard(privateKeyToAccount(k.startsWith('0x') ? k : `0x${k}`).address, await createKeyring(env.INKGENTIC_QUANTUM, env.INKGENTIC_STATE || undefined).key()))
   }
+  if (isOffice(cmd)) return office(cmd, [a, b, ...more], o, print)
   if (cmd === 'mcp') return (await import('./mcp.mjs')).serve()
   if (!['status', 'ledger', 'check', 'buy', 'sell', 'run'].includes(cmd) || (['check', 'run'].includes(cmd) && !a) || (['buy', 'sell'].includes(cmd) && !(a && b))) throw new Plain(HELP)
   const agent = connect(), slippagePct = o.slippage ? Number(o.slippage) : 3

@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isAddress } from 'viem'
-import { HOOKIT, HUB, RPC, reader } from '../shared/ink.js'
+import { HOOKIT, HUB, RPC, RPC2, reader } from '../shared/ink.js'
+import { AGENTS, present, readDirectory, readJobs, readPurse } from '../shared/agents.js'
 import { fetchCandles, fetchCoins } from '../shared/hookit.js'
 import { summary, testPlan } from '../shared/testplan.js'
 import { VERSION } from '../shared/version.js'
@@ -22,7 +23,7 @@ const signer = env.INKGENTIC_SIGN_SEED ? listKey(env.INKGENTIC_SIGN_SEED) : null
 const config = { hub, rpc: env.INKGENTIC_PUBLIC_RPC || RPC, demo: env.INKGENTIC_DEMO === '1', listKey: signer?.fingerprint ?? null }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' }
 
-const rpcOrigin = new URL(config.rpc).origin
+const rpcOrigin = [config.rpc, ...(config.rpc === RPC ? [RPC2] : [])].map((x) => new URL(x).origin).join(' ')
 const HEADERS = {
   'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${HOOKIT}; connect-src 'self' ${rpcOrigin}; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
   'x-content-type-options': 'nosniff',
@@ -55,15 +56,20 @@ function keep(name, ms, run) {
 const candles = (token, hours) => keep(`candles ${token.toLowerCase()}`, 60_000, () => fetchCandles(token, 2000)).then((l) => l.slice(-hours))
 const pick = async (which) => (await pickCoins([which], JSON.parse((await getCoins()).body).coins))[0]
 class Gone extends Error { constructor(status, text) { super(text); this.status = status } }
+const office = async (name) => { if (!(await keep('agents', 60_000, () => present(client)))[name].ok) throw new Gone(503, `The ${name} contract is not on Ink yet.`); return AGENTS[name] }
 const api = {
   coins: async () => JSON.parse((await getCoins()).body),
   check: async (which, eth) => { const c = await pick(which); return keep(`check ${c.address} ${eth}`, 10_000, () => checkCoin(client, { ...c, coin: c.address }, eth)) },
   test: async (plan, days, eth) => summary(await testPlan({ client, plan, days, eth, find: pick, prices: candles })),
   board: () => { if (!pens) throw new Gone(503, 'The INKgentic contract is not on Ink yet, so there are no pens.'); return pens },
+  client,
+  directory: async (skip, take) => { await office('directory'); return keep(`directory ${skip} ${take}`, 15_000, () => readDirectory(client, skip, take)) },
+  jobs: async (party) => { await office('jobs'); return { jobs: await keep(`jobs ${party ?? ''}`.toLowerCase(), 15_000, () => readJobs(client, { party })) } },
+  purse: (address) => keep(`purse ${address.toLowerCase()}`, 15_000, () => readPurse(client, address, 50).then((p) => p.show, () => { throw new Gone(404, 'There is no purse at this address.') })),
   status: () => keep('status', 15_000, async () => {
-    const [block, list, code] = await Promise.all([client.getBlock().catch(() => null), getCoins().catch(() => null), hub ? client.getCode({ address: hub }).catch(() => null) : null])
+    const [block, list, agents, code] = await Promise.all([client.getBlock().catch(() => null), getCoins().catch(() => null), keep('agents', 60_000, () => present(client)).catch(() => null), hub ? client.getCode({ address: hub }).catch(() => null) : null])
     const age = block && Math.floor(Date.now() / 1000) - Number(block.timestamp)
-    return { version: VERSION, ink: { ok: !!block && (config.demo || age < 120), block: block && Number(block.number), secondsOld: age }, hookit: { ok: !!list && Date.now() - list.at < 300_000, listSecondsOld: list && Math.floor((Date.now() - list.at) / 1000) }, contract: { address: hub, ok: hub ? !!code : null } }
+    return { version: VERSION, ink: { ok: !!block && (config.demo || age < 120), block: block && Number(block.number), secondsOld: age }, hookit: { ok: !!list && Date.now() - list.at < 300_000, listSecondsOld: list && Math.floor((Date.now() - list.at) / 1000) }, contract: { address: hub, ok: hub ? !!code : null }, agents }
   }),
 }
 
@@ -90,11 +96,14 @@ async function readBody(req, most = 200_000) {
 async function route(path, query, req) {
   const slow = (cost) => { const s = wait(req, cost); if (s) throw Object.assign(new Gone(429, `Too many requests. Try again in ${s} seconds.`), { after: s }) }
   const whole = (name, or, lo, hi) => { const n = Number(query.get(name) ?? or); if (!Number.isInteger(n) || n < lo || n > hi) throw new Gone(400, `${name} must be a whole number from ${lo} to ${hi}.`); return n }
-  const m = /^\/api\/(candles|agents|pens)\/(0x[0-9a-fA-F]{40})$/.exec(path)
+  const m = /^\/api\/(candles|agents|pens|purses)\/(0x[0-9a-fA-F]{40})$/.exec(path)
   if (m?.[1] === 'candles') { slow(1); return { token: m[2], interval: '1h', candles: await candles(m[2], whole('hours', 720, 1, 2000)) } }
   if (m?.[1] === 'agents') { slow(1); return api.board().agent(m[2]) }
   if (m?.[1] === 'pens') { slow(2); const p = await api.board().pen(m[2]); if (!p) throw new Gone(404, 'There is no pen at this address.'); return p }
+  if (m?.[1] === 'purses') { slow(2); return api.purse(m[2]) }
   switch (path) {
+    case '/api/directory': slow(1); return api.directory(whole('skip', 0, 0, 1e6), whole('take', 50, 1, 100))
+    case '/api/jobs': { slow(1); const who = query.get('address'); if (who && !isAddress(who)) throw new Gone(400, 'address must be an address on Ink.'); return api.jobs(who ?? undefined) }
     case '/api/status': return api.status()
     case '/api/agents': slow(1); return api.board().agents()
     case '/api/pens': slow(1); return api.board().pens(whole('skip', 0, 0, 1e6), whole('take', 50, 1, 100))
@@ -131,7 +140,8 @@ const server = createServer({ maxHeaderSize: 32768, requestTimeout: 30_000 }, as
     }
     if (path.startsWith('/api/')) {
       const found = await route(path, url.searchParams, req)
-      return found ? send(200, 'application/json', JSON.stringify(found), { ...open, 'cache-control': 'public, max-age=10' }) : send(404, 'application/json', '{"error":"Not found"}')
+      const text = found && JSON.stringify(found)
+      return found ? send(200, 'application/json', text, { ...open, 'cache-control': 'public, max-age=10', ...(signer && { 'access-control-expose-headers': 'x-inkgentic-signature', 'x-inkgentic-signature': signer.signAnswer(req.url, text) }) }) : send(404, 'application/json', '{"error":"Not found"}')
     }
     const file = normalize(join(dist, path))
     if (!file.startsWith(normalize(dist))) return send(403, 'text/plain', 'No')

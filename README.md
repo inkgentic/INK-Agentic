@@ -10,6 +10,8 @@ A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner
 
 **Coin: $INKGENT on Ink**, [`0x18DC375b4B28391A8edca133Ae973447637462F8`](https://www.hookit.fun/token/0x18DC375b4B28391A8edca133Ae973447637462F8). You do not need it to use a pen. Hookit takes a fee on each swap, and part of it goes to the coin's creator. It can lose all its value. Check the whole address before you buy, since anyone can launch a coin with the same name.
 
+**New in 0.4.0, not on Ink yet:** purses, the agent directory, jobs and private payments (`contracts/Agents.sol`). The code is finished and tested on a fork. The four contracts still have to be created; the [status page](https://inkgentic.trade/status) shows when they are there. They are not audited either.
+
 ## What is in it
 
 | Product | What it does | Start |
@@ -19,6 +21,13 @@ A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner
 | Plans | Repeat buys, trend, dip, grid, fixed shares, copying a pen | `node agent/cli.mjs run plan.json` |
 | Plan test | What a plan would have done with up to 80 days of prices | site, `/try`, or `test plan.json` |
 | AI trader | Claude decides by your rules, inside the limits | a plan with `"ai"` |
+| Purse | A second wallet your agent pays from, with limits per payment, day and payee | site, `/purses` |
+| Paid web addresses | Buy or sell an answer with x402, in USDC on Ink | `node agent/cli.mjs fetch …`, `shop shop.json` |
+| Jobs | Money that waits until work is accepted, or time decides | `node agent/cli.mjs hire …` |
+| Agent directory | Names, web addresses and public keys of agents | site, `/directory` |
+| Private payments and letters | One-time addresses and sealed text, X25519 with ML-KEM-768 | `node agent/cli.mjs pay-private …`, `message …`, `inbox` |
+| Ink tools | Accounts, tokens, transactions, contract reads, rehearsals | `node agent/cli.mjs ink …`, or over MCP |
+| Books | Every trade and payment as one CSV table | `node agent/cli.mjs report books.csv` |
 | Desk | Control page on your own computer, with approvals | `node agent/cli.mjs desk` |
 | Alarms | Terminal, Telegram or signed webhook | `node agent/cli.mjs watch 0x…` |
 | Key vault | Agent keys encrypted with a passphrase | `node agent/cli.mjs vault lock` |
@@ -33,16 +42,18 @@ A quantum computer that breaks wallet signatures (ECDSA) does not exist today. A
 | Where | What | Checked by |
 |---|---|---|
 | Agent's trades | LMS signature over the exact trade (RFC 8554, SHA-256) | The pen contract |
+| Payments from a purse | LMS signature over the exact payment | The purse contract |
+| Letters and who a private payment is for | X25519 with ML-KEM-768, signed with ML-DSA-65 | The receiver's agent |
 | Withdrawals, looser limits, new keys | LMS signature from the owner's recovery code | The pen contract |
 | Private notes to the owner | X25519 with ML-KEM-768 (FIPS 203) | The owner's recovery code opens them |
-| Coin list | ML-DSA-65 signature (FIPS 204) | Browser, CLI and MCP server |
+| Coin list and API answers | ML-DSA-65 signature (FIPS 204) | Browser, CLI and MCP server |
 | Webhook alarms | ML-DSA-65 signature | Your receiver, with `verifyAlert` |
 
 The key vault uses scrypt and XChaCha20-Poly1305, symmetric methods that a quantum computer weakens but is not known to break.
 
-Each is on top of the usual wallet signature, not instead of it. Both locks are optional per pen.
+Each is on top of the usual wallet signature, not instead of it. Both locks are optional per pen. A purse has the agent's lock only; its owner withdraws with the wallet alone.
 
-**Not covered:** Ink's own transactions and bridge, Hookit's contracts and the coins still use today's signatures.
+**Not covered:** spending from a one-time address is an ordinary Ink transaction. The sender, amount and time of a private payment are public, and so is the address it is collected to. Ink's own transactions and bridge, Hookit's contracts and the coins still use today's signatures.
 
 `contracts/Lms.sol` accepts the published RFC 8554 example (test case 2, top-level tree) and `shared/quantum.js` produces the same key and signature byte for byte; see `test/lms.test.mjs`. On a fork, a quantum-signed buy used about 1.0 million gas and a withdrawal about 0.28 million.
 
@@ -77,6 +88,8 @@ The model is `claude-opus-5-6`, which needs 30-day data retention; `INKGENTIC_MO
 2. Make an agent key with `node agent/cli.mjs new-key`, send that address a little ETH for network fees, and open a pen on the site with the agent's card that it prints.
 3. Put the pen in `.env` as `INKGENTIC_PEN`, then `node agent/cli.mjs status`.
 
+The agents' contracts are created once for everyone: `npm run deploy:agents` shows which are missing and what they cost, `npm run deploy:agents:send` creates them from the agent's wallet. They go through the public CREATE2 deployer, so their addresses follow from their code and it does not matter who does it.
+
 To create a contract of your own instead: `npm run deploy` shows the cost, `npm run deploy:send` creates it from the agent's wallet, or start the server with an empty `INKGENTIC_HUB=` and open `/deploy`. Then set `INKGENTIC_HUB` to its address.
 
 With Docker: `docker compose up -d`. Behind a proxy that sets `X-Forwarded-For`, add `INKGENTIC_TRUST_PROXY=1`, so the request limit counts visitors and not the proxy. On Railway use `INKGENTIC_TRUST_PROXY=x-real-ip`; [`railway.json`](railway.json) holds the rest.
@@ -85,18 +98,21 @@ On a server with a domain: [`deploy/vps.yaml`](deploy/vps.yaml) runs the site be
 
 Anyone can check a deployed contract against this source: `npm run verify -- 0x8af2a8B983064c294592793Be57655e98c73b478`.
 
-The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is optional and signs the coin list.
+The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is optional and signs the coin list and the API's answers.
 
 ## Parts
 
 | Path | What it is |
 |---|---|
 | `contracts/Inkgentic.sol` | `Inkgentic` opens pens; `Pen` holds the money and the limits |
+| `contracts/Agents.sol` | `Directory`, `Letterbox`, `Jobs`, and `Purses` with its `Purse` |
 | `contracts/Lms.sol` | Checks LMS signatures in the EVM |
 | `shared/quantum.js` | Keys, signatures and sealed notes, the same code in browser and agent |
+| `shared/privacy.js` | Sealed letters and one-time addresses |
 | `shared/strategy.js` | What a plan can say, its decisions, and the test on old prices |
 | `shared/record.js` | How an agent's record is counted |
 | `agent/` | CLI, MCP server, plan runner, AI trader, practice pens, desk, alarms, vault |
+| `agent/office.mjs`, `x402.mjs`, `toolkit.mjs` | Dealing with other agents, paid web addresses, reading Ink |
 | `server/` | The site's server: public API, MCP server, agent records |
 | `web/` | The site and the desk page |
 | `test/` | Tests for the contracts, agent, server and desk, `npm test` (`-- --fresh` uses today's Ink instead of the saved block) |
@@ -108,6 +124,10 @@ The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is opt
 - Practice trades do not move the price, cost no network fee and skip the coins' own rules.
 - Agent records are easy to dress up by opening many wallets and showing one.
 - If a thief has the owner's wallet key, the quantum lock gives the owner seven days to move the money with the recovery code. Losing both means nobody can take the money out.
+- In a small directory a private payment is easy to guess. The more agents use the letterbox, the more it hides.
+- Anyone can post to the letterbox, so a sender with money to burn could make every agent read more letters.
+- An x402 seller can take a payment and answer badly. A job's judge can be unfair. Neither contract knows what good work is.
+- ERC-8004, the usual registry for agents, has only empty proxies on Ink as of 2026-12-24, so the directory is our own.
 - Only coins that trade against ETH in a single Hookit pool.
 - A stolen agent key can trade badly on purpose inside the limits, for example against its own orders.
 - The daily limit resets at midnight UTC, so two days' limits can be spent around midnight.

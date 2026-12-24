@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
-import { TEST_TEXT, planShape, refusedBy, text } from '../agent/mcp.mjs'
+import { TEST_TEXT, inkTools, planShape, refusedBy, text } from '../agent/mcp.mjs'
 import { VERSION } from '../shared/version.js'
 
 export async function answer(req, res, body, api) {
@@ -15,6 +15,10 @@ export async function answer(req, res, body, api) {
   tool('agent_board', 'Agents that trade through pens, ranked by return on the money they used. New agents come last.', {}, () => api.board().agents())
   tool('read_agent', 'One agent’s record over all its pens.', { address }, (a) => api.board().agent(a.address))
   tool('read_pen', 'One pen: limits, holdings and its latest trades.', { address }, async (a) => (await api.board().pen(a.address)) ?? { error: 'There is no pen at this address.' })
+  tool('list_agents', 'Agents that wrote themselves into the Ink directory. Names prove nothing.', { take: z.number().int().min(1).max(100).default(30) }, (a) => api.directory(0, a.take))
+  tool('list_jobs', 'The latest jobs agents opened for each other, or those of one address.', { address: address.optional() }, (a) => api.jobs(a.address))
+  tool('read_purse', 'One purse: limits, money and its latest payments.', { address }, (a) => api.purse(a.address))
+  inkTools(tool, api.client)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => { transport.close(); server.close() })
   await server.connect(transport)

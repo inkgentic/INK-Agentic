@@ -5,6 +5,10 @@ import { createPublicClient, createTestClient, createWalletClient, http, publicA
 import { mnemonicToAccount } from 'viem/accounts'
 import { ink, hubAbi, ROUTER, RPC, roomy } from '../shared/ink.js'
 import { hubBytecode } from '../shared/bytecode.js'
+import { AGENTS, CREATE2 } from '../shared/agents-abi.js'
+import { agentsInit } from '../shared/agents-bytecode.js'
+import { MONEY } from '../shared/agents.js'
+import { encodeAbiParameters, keccak256, toHex } from 'viem'
 
 const require = createRequire(import.meta.url)
 const bin = require.resolve(`@foundry-rs/anvil-${process.platform}-${process.arch === 'x64' ? 'amd64' : process.arch}/package.json`)
@@ -39,7 +43,20 @@ export async function fork(port, { quiet = true } = {}) {
     const hash = await wallet(0).sendTransaction({ data: encodeDeployData({ abi: hubAbi, bytecode: hubBytecode, args: [ROUTER] }) })
     return (await client.waitForTransactionReceipt({ hash })).contractAddress
   }
-  return { url, client, test, wallet, send, deploy, stop }
+  /** The agents' contracts, created the same way and at the same addresses as on Ink. */
+  const deployAgents = async () => {
+    for (const [name, init] of Object.entries(agentsInit)) {
+      if (await client.getCode({ address: AGENTS[name] })) continue
+      const r = await client.waitForTransactionReceipt({ hash: await wallet(0).sendTransaction({ to: CREATE2, data: `0x${'0'.repeat(64)}${init.slice(2)}`, gas: 12_000_000n }) })
+      if (r.status !== 'success' || !(await client.getCode({ address: AGENTS[name] }))) throw new Error(`${name} was not created`)
+      gasUsed[name] = r.gasUsed
+    }
+    return gasUsed
+  }
+  const gasUsed = {}
+  /** Pretend USDC: writes the balance straight into the token's storage (slot 9 of Circle's contract). */
+  const giveUsdc = (who, amount) => test.setStorageAt({ address: MONEY.USDC.address, index: keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [who, 9n])), value: toHex(amount, { size: 32 }) })
+  return { url, client, test, wallet, send, deploy, deployAgents, giveUsdc, stop }
 }
 
 export const COINS = {

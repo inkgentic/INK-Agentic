@@ -23,5 +23,31 @@ export function watcher(pens: string[], options?: Record<string, unknown>): { lo
 export function verifyAlert(x: { body: string; signature: string; publicKey: string }): string | null
 export function verifyList(x: { body: string; signature: string; publicKey: string }): string | null
 export function explain(error: unknown): string
+export function verifyAnswer(x: { path: string; body: string; signature: string; publicKey: string }): string | null
+type Env = Record<string, string | undefined>
+export type Sent = { sent: boolean; tx?: string; note?: string; [more: string]: unknown }
+export type Money = { amount: string; token?: 'USDC' | 'ETH' | 'USDT0' }
+export type Office = {
+  purse: Hex | null
+  directory(take?: number): Promise<{ total: number; agents: Record<string, unknown>[] }>
+  register(x: { name: string; url?: string; send?: boolean }): Promise<Sent>
+  findAgent(which: string): Promise<Record<string, unknown> | null>
+  purseStatus(take?: number): Promise<Record<string, unknown>>
+  pay(x: Money & { to: string; reason: string; send?: boolean }): Promise<Sent>
+  payPrivately(x: Money & { to: string; text?: string; reason?: string; send?: boolean }): Promise<Sent>
+  message(x: { to: string; text: string; send?: boolean }): Promise<Sent>
+  inbox(): Promise<{ id: number; at: string; saysItIsFrom: string; senderChecked: boolean; text: string; payment: { sent: string; oneTimeAddress: string; thereNow: string } | null }[]>
+  collect(x: { to: string; id?: number; send?: boolean }): Promise<Record<string, unknown>>
+  jobs(x?: { party?: string; take?: number }): Promise<Record<string, unknown>[]>
+  hire(x: Money & { worker: string; judge?: string; brief: string; days?: number; reviewHours?: number; terms?: string; reason?: string; send?: boolean }): Promise<Sent & { job: number | null }>
+  deliver(x: { id: number; link?: string; content?: string | Uint8Array; send?: boolean }): Promise<Sent>
+  judge(x: { id: number; good: boolean; send?: boolean }): Promise<Sent>
+  [more: string]: any
+}
+/** Reads INKGENTIC_KEY, INKGENTIC_QUANTUM and INKGENTIC_PURSE. Everything is a dry run until `send` is true. */
+export function office(env?: Env): Office
+export function buy(url: string, options?: { max?: string; reason?: string; send?: boolean; local?: boolean; desk?: Office }): Promise<Record<string, any>>
+export function openShop(config: { payTo?: string; site?: string; items: Record<string, { price: string; about?: string; file?: string; url?: string; type?: string }> }, options?: { port?: number; host?: string; desk?: Office; log?: (line: string) => void }): Promise<{ port: number; payTo: string; close(): void }>
+export const seller: any, toolkit: any, reader: any, report: any, toCsv: any, checkSender: any, openLetter: any, privateKeys: any, writeLetter: any
 export const summary: any, decide: any, position: any, rebalance: any, compare: any, checkCoin: any, record: any, ranked: any, fromCard: any, toCard: any, unseal: any
 export class Plain extends Error {}

@@ -2,7 +2,7 @@
 import { formatEther, formatUnits, isAddress } from 'viem'
 import { readLines, readPen } from '../shared/ink.js'
 import { fetchCandles } from '../shared/hookit.js'
-import { decide, needsPrices, position, readPlan, rebalance, shares } from '../shared/strategy.js'
+import { brake, decide, needsPrices, position, readPlan, rebalance, shares } from '../shared/strategy.js'
 import { checkCoin, explain } from './core.mjs'
 export { decide, readPlan }
 
@@ -27,6 +27,10 @@ export function runner(agent, plan, { mode = 'rehearse', log = console.log, appr
     const id = `${todo.side} ${todo.coin}`, bad = broken.get(id)
     if (bad?.n >= 3 && now() - bad.at < 3600) return
     if (todo.side === 'buy' && state.buysToday >= plan.maxBuysPerDay) return log(`${todo.symbol}: ${plan.maxBuysPerDay} buys today, the plan’s limit. No more until midnight UTC.`)
+    if (todo.side === 'buy') {
+      const stop = brake(plan, { ...state, now: now(), worth: state.worthOf(todo.coin), spend: Number(todo.amount) })
+      if (stop) return log(`${todo.symbol}: ${stop.text}.`)
+    }
     try {
       const order = { coin: todo.coin, amount: todo.amount, reason: todo.reason, slippagePct }
       if (mode === 'ask') {
@@ -50,7 +54,7 @@ export function runner(agent, plan, { mode = 'rehearse', log = console.log, appr
   async function round() {
     const [{ snap, coins }, lines] = await Promise.all([agent.holdings(), agent.lines(1000)])
     const oldFirst = [...lines].reverse().map((l) => ({ ...l, at: Number(l.at), kind: Number(l.kind) })), today = Math.floor(now() / 86400)
-    const state = { buysToday: oldFirst.filter((l) => l.kind === 0 && Math.floor(l.at / 86400) === today).length }
+    const state = { buysToday: oldFirst.filter((l) => l.kind === 0 && Math.floor(l.at / 86400) === today).length, sales: oldFirst.filter((l) => l.kind === 1).map((l) => ({ at: l.at, result: Number(l.result) })), total: Number(formatEther(snap.ethBalance + coins.reduce((t, c) => t + (c.worth ?? 0n), 0n))), worthOf: (coin) => Number(formatEther(coins.find((c) => c.coin === coin)?.worth ?? 0n)) }
     if (snap.capped) return log('The cap is on. The owner stopped this pen.')
     const named = (name) => coins.find((c) => c.coin.toLowerCase() === name.toLowerCase()) ?? coins.find((c) => c.symbol.toLowerCase() === name.toLowerCase())
 

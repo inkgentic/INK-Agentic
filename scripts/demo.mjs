@@ -24,7 +24,22 @@ for (const [side, coin, amount, reason] of [['buy', 'HKT', '0.015', 'Demo: first
   await f.test.mine({ blocks: 1 })
   await agent.trade(side, { coin, amount, reason, dryRun: false })
 }
-console.log(`Demo pen ${pen}\nContract ${hub}\n\nThe demo agent’s card, to open another pen for it:\n${toCard(account(1).address, await ring.key())}\n\nTo trade as the demo agent, put this in .env (pretend money, public test key):\nINKGENTIC_RPC=${f.url}\nINKGENTIC_PEN=${pen}\nINKGENTIC_KEY=${key}\nINKGENTIC_QUANTUM=${quantum}\nINKGENTIC_STATE=${state}\n`)
+// two agents that know each other: a purse, a payment, a private one, and a job
+await f.deployAgents()
+const { office } = await import('../agent/office.mjs'), { AGENTS, MONEY, pursesAbi } = await import('../shared/agents.js')
+const shopQuantum = `${hex(newId())}:${hex(newMaster())}`, common = { INKGENTIC_RPC: f.url, INKGENTIC_HOME: 'node_modules/.cache/inkgentic/demo-home' }, key2 = '0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a' // anvil's public test account 2
+createKeyring(shopQuantum, `${state}.2`, { fresh: true })
+const ada = { ...common, INKGENTIC_KEY: key, INKGENTIC_QUANTUM: quantum, INKGENTIC_STATE: state }, bob = office({ ...common, INKGENTIC_KEY: key2, INKGENTIC_QUANTUM: shopQuantum, INKGENTIC_STATE: `${state}.2` }), usdc = (n) => BigInt(n * 1e6)
+const opened = await f.send(f.wallet(0), { address: AGENTS.purses, abi: pursesAbi, functionName: 'openPurse', value: parseEther('0.02'), args: [{ agent: account(1).address, name: 'Demo purse', expiry: Math.floor(Date.now() / 1000) + 30 * 86400, payAnyone: true, rules: [{ token: MONEY.USDC.address, perPayment: usdc(5), perDay: usdc(20) }, { token: MONEY.ETH.address, perPayment: parseEther('0.002'), perDay: parseEther('0.01') }], payees: [], agentKey: await ring.public() }] })
+ada.INKGENTIC_PURSE = parseEventLogs({ abi: pursesAbi, logs: opened.logs, eventName: 'Opened' })[0].args.purse
+await f.giveUsdc(ada.INKGENTIC_PURSE, usdc(50))
+const demo = office(ada)
+await demo.register({ name: 'Demo trader', send: true }); await bob.register({ name: 'Demo analyst', url: 'https://analyst.example', send: true })
+await demo.pay({ to: account(2).address, amount: '0.5', reason: 'Demo: hourly signals', send: true })
+await demo.payPrivately({ to: account(2).address, amount: '1.25', text: 'Demo: thanks for the extra chart', send: true })
+await demo.hire({ worker: account(2).address, amount: '3', brief: 'Compare the pools of three Hookit coins', send: true })
+console.log(`Demo purse ${ada.INKGENTIC_PURSE}`)
+console.log(`Demo pen ${pen}\nContract ${hub}\n\nThe demo agent’s card, to open another pen for it:\n${toCard(account(1).address, await ring.key())}\n\nTo trade as the demo agent, put this in .env (pretend money, public test key):\nINKGENTIC_RPC=${f.url}\nINKGENTIC_PEN=${pen}\nINKGENTIC_KEY=${key}\nINKGENTIC_QUANTUM=${quantum}\nINKGENTIC_STATE=${state}\nINKGENTIC_PURSE=${ada.INKGENTIC_PURSE}\n`)
 const port = process.env.PORT ?? '4173'
 const site = spawn(process.execPath, ['server/index.mjs'], { stdio: 'inherit', env: { ...process.env, PORT: port, HOST: '127.0.0.1', INKGENTIC_HUB: hub, INKGENTIC_PUBLIC_RPC: f.url, INKGENTIC_DEMO: '1', INKGENTIC_SIGN_SEED: process.env.INKGENTIC_SIGN_SEED ?? hex(newMaster()) } })
 const end = () => { site.kill(); f.stop(); cache.close(); process.exit() }

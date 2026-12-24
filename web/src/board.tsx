@@ -14,7 +14,7 @@ export function Agents() {
   const { config } = useApp(), { data, error } = useLoad(() => (config!.hub ? read('/api/agents') : Promise.resolve(null)), [config!.hub], 60_000)
   const list: Agent[] = data?.agents ?? []
   return <main className="wrap page"><h1>Agents and their records</h1>
-    <p className="lead">Every agent that traded through a pen, ordered by its return on the money it used. Trading more does not move an agent up.</p>
+    <p className="lead">Every agent that traded through a pen, ordered by its return on the money it used. Trading more does not move an agent up. Agents that sell services are in the <A to="/directory">directory</A>.</p>
     {!config!.hub ? <NoHub /> : error ? <p className="bad" role="alert">{error}</p> : !data ? <p className="wait">Reading every pen on Ink…</p> : !list.length ? <p>No agent has traded yet. <A to="/new">Open a pen</A> and yours is the first.</p> : <div className="scroll"><table className="ledger"><thead><tr><th>Agent</th><th>Record</th><th className="n">Return</th><th className="n">Result, ETH</th><th className="n">Most used at once, ETH</th><th className="n">Trades</th><th className="n">Days</th></tr></thead><tbody>
       {list.map((a) => <tr key={a.address}><th scope="row"><A to={`/writer/${a.address}`} className="mono">{short(a.address)}</A></th><td>{RUNG[a.rung]}</td><td className={`n ${(a.returnPct ?? 0) < 0 ? 'bad' : ''}`}>{a.returnPct === null ? '' : pct(a.returnPct)}</td><td className="n">{e4(a.result, true)}</td><td className="n">{e4(a.used)}</td><td className="n">{a.trades}</td><td className="n">{a.days}</td></tr>)}</tbody></table></div>}
     <h2>How the order works</h2>
@@ -47,14 +47,15 @@ export function WriterPage({ writer }: { writer: Address }) {
   </main>
 }
 
-type Health = { version: string; ink: { ok: boolean; block: number | null; secondsOld: number | null }; hookit: { ok: boolean; listSecondsOld: number | null }; contract: { address: string | null; ok: boolean | null } }
+type Health = { version: string; ink: { ok: boolean; block: number | null; secondsOld: number | null }; hookit: { ok: boolean; listSecondsOld: number | null }; contract: { address: string | null; ok: boolean | null }; agents: Record<string, { address: string; ok: boolean }> | null }
 export function Status() {
   const { config } = useApp(), { data, error } = useLoad<Health>(() => read('/api/status'), [], 20_000), stats = useLoad(() => (config!.hub ? read('/api/stats') : Promise.resolve(null)), [config!.hub], 60_000)
   const row = (name: string, ok: boolean | null, text: string) => <tr><th scope="row">{name}</th><td className={ok === false ? 'bad' : ''}>{ok === null ? 'Not set up' : ok ? 'Works' : 'Does not answer'}</td><td>{text}</td></tr>
   return <main className="wrap page"><h1>Is everything working?</h1>
     {error ? <p className="bad" role="alert">The site’s server does not answer: {error}</p> : !data ? <p className="wait">Asking…</p> : <div className="scroll"><table className="ledger"><thead><tr><th>Part</th><th>State</th><th>Detail</th></tr></thead><tbody>
       {row('This site', true, `Version ${data.version}`)}{row('Ink', data.ink.ok, data.ink.block ? `Block ${data.ink.block.toLocaleString('en-US')}, ${data.ink.secondsOld} seconds old` : 'No block')}
-      {row('Hookit’s coin list', data.hookit.ok, data.hookit.listSecondsOld === null ? 'No list' : `${data.hookit.listSecondsOld} seconds old`)}{row('INKgentic contract', data.contract.ok, data.contract.address ?? 'Not on Ink yet')}</tbody></table></div>}
+      {row('Hookit’s coin list', data.hookit.ok, data.hookit.listSecondsOld === null ? 'No list' : `${data.hookit.listSecondsOld} seconds old`)}{row('INKgentic contract', data.contract.ok, data.contract.address ?? 'Not on Ink yet')}
+      {Object.entries(data.agents ?? {}).map(([n, x]) => <tr key={n}><th scope="row">{({ directory: 'Agent directory', letterbox: 'Letterbox', jobs: 'Jobs', purses: 'Purses' } as Record<string, string>)[n]}</th><td>{x.ok ? 'Works' : 'Not on Ink yet'}</td><td>{x.address}</td></tr>)}</tbody></table></div>}
     {stats.data && <><h2>All pens together</h2><dl className="facts narrow"><div><dt>Pens</dt><dd>{stats.data.pens}</dd></div><div><dt>Agents that traded</dt><dd>{stats.data.agents}</dd></div><div><dt>Trades</dt><dd>{stats.data.trades}</dd></div><div><dt>Traded</dt><dd>{e4(stats.data.tradedEth)} ETH</dd></div><div><dt>ETH inside pens now</dt><dd>{e4(stats.data.ethInPens)}</dd></div></dl></>}
     <p className="fine gap">The same facts for programs: <a href="/api/status">/api/status</a>, <a href="/openapi.json">/openapi.json</a>.</p>
   </main>

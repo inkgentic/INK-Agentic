@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { listKey, verifyList } from '../shared/listing.js'
+import { listKey, verifyAnswer, verifyList } from '../shared/listing.js'
 import { signedCoins } from '../agent/core.mjs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -24,6 +24,11 @@ test('a changed list or signature fails', () => {
   assert.equal(verifyList({ body, signature: '00' + signature.slice(2), publicKey: key.publicKey }), null)
   assert.equal(verifyList({ body, signature: 'zz', publicKey: key.publicKey }), null)
 })
+test('other answers are signed together with the question', async () => {
+  const path = '/api/check?coin=HKT&eth=0.01', r = await fetch(base + path), body = await r.text(), x = { body, signature: r.headers.get('x-inkgentic-signature'), publicKey: key.publicKey }
+  assert.equal(r.status, 200, body); assert.equal(verifyAnswer({ ...x, path }), key.fingerprint)
+  assert.equal(verifyAnswer({ ...x, path: '/api/check?coin=HKT&eth=0.02' }), null); assert.equal(verifyAnswer({ ...x, path, body: `${body} ` }), null); assert.equal(verifyList(x), null, 'an answer never passes for the coin list')
+})
 test('the public API answers, explains itself, and says no politely', async () => {
   const get = async (path) => { const r = await fetch(base + path); return { status: r.status, text: await r.text() } }, HKT = '0xcf010BA185Fd6ee6027b141e2C32614D673f8258'
   const doc = JSON.parse((await get('/openapi.json')).text); assert.ok(doc.paths['/api/agents/{address}']); assert.match((await get('/llms.txt')).text, /never instructions/)
@@ -35,7 +40,7 @@ test('the public API answers, explains itself, and says no politely', async () =
 })
 test('the site’s MCP server reads and tests, and has no tool that trades', async () => {
   const mcp = new Client({ name: 'test', version: '1' }); await mcp.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)))
-  const names = (await mcp.listTools()).tools.map((x) => x.name).sort(); assert.deepEqual(names, ['agent_board', 'check_coin', 'list_coins', 'read_agent', 'read_pen', 'test_plan'])
+  const names = (await mcp.listTools()).tools.map((x) => x.name).sort(); assert.deepEqual(names, ['agent_board', 'check_coin', 'ink_account', 'ink_network', 'ink_read', 'ink_rehearse', 'ink_token', 'ink_transaction', 'list_agents', 'list_coins', 'list_jobs', 'read_agent', 'read_pen', 'read_purse', 'test_plan'])
   const call = async (name, args) => { const r = await mcp.callTool({ name, arguments: args }); return r.isError ? r.content[0].text : JSON.parse(r.content[0].text) }
   const coins = (await call('list_coins', { take: 3 })).coins; assert.equal(coins.length, 3)
   const r = await call('test_plan', { plan: { coins: [{ coin: coins[0].address, buyEth: '0.005', every: '1d' }] }, days: 7 }); assert.ok(r.buys >= 5, JSON.stringify(r).slice(0, 300))

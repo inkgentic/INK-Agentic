@@ -75,3 +75,19 @@ test('the test applies the pen’s limits and counts what they refuse', () => {
   assert.equal(crash.sales, 1); assert.ok(crash.refused.LossLimitReached > 0)
   assert.throws(() => backtest(readPlan({ ai: { goal: 'buy low and sell high' } }), {}), /fixed rules/)
 })
+test('the brakes read losses and shares from the ledger', async () => {
+  const { brake, backtest: past, readPlan: read } = await import('../shared/strategy.js')
+  const plan = read({ coins: [{ coin: 'A', buyEth: '0.01', every: '1h', stopLossPct: 1 }], maxSharePct: 40, pauseAfterLosses: { count: 2, hours: 24 } }), H = 3600
+  const loss = (at) => ({ at, result: -1 }), win = (at) => ({ at, result: 1 }), v = { now: 10 * H, worth: 0, total: 1, spend: 0.1 }
+  assert.equal(brake(plan, { ...v, sales: [loss(H)] }), null); assert.equal(brake(plan, { ...v, sales: [loss(H), win(2 * H), loss(3 * H)] }), null)
+  assert.equal(brake(plan, { ...v, sales: [win(0), loss(H), loss(2 * H)] }).name, 'PauseAfterLosses'); assert.equal(brake(plan, { ...v, now: 26 * H, sales: [loss(H), loss(2 * H)] }), null)
+  assert.equal(brake(plan, { ...v, sales: [], worth: 0.31 }).name, 'OverShare'); assert.equal(brake(plan, { ...v, sales: [], worth: 0.29 }), null)
+  for (const bad of [{ maxSharePct: 0 }, { pauseAfterLosses: { count: 2 } }, { pauseAfterLosses: { count: 0, hours: 1 } }, { pauseAfterLoses: {} }]) assert.throws(() => read({ coins: [{ coin: 'A' }], ...bad }))
+  const falling = Array.from({ length: 100 }, (_, i) => ({ t: i * H, o: 1 - i * 0.008, h: 1, l: 0, c: 1 - (i + 1) * 0.008 })), run = (p) => past(read(p), { A: falling }, { eth: 1 })
+  const base = { coins: [{ coin: 'A', buyEth: '0.01', every: '1h', stopLossPct: 1 }] }, free = run(base), held = run({ ...base, pauseAfterLosses: { count: 2, hours: 24 } })
+  assert.ok(held.buys < free.buys / 3, `${held.buys} of ${free.buys}`); assert.ok(held.refused.PauseAfterLosses > 0); assert.ok(run({ ...base, maxSharePct: 1 }).buys === 1)
+})
+test('a report is safe to open in a spreadsheet', async () => {
+  const { toCsv } = await import('../agent/report.mjs'), row = { at: 'x', book: 'pen', did: 'sold', amount: '1', unit: '=HYPERLINK("a")', eth: '1', resultEth: '-0.5', with: '0x', reason: 'a, "b"' }
+  assert.equal(toCsv([row]).split('\n')[1], `x,pen,sold,1,"'=HYPERLINK(""a"")",1,-0.5,0x,"a, ""b"""`)
+})

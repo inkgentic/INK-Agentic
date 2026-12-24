@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
-import { compiler, contracts } from './solidity.mjs'
+import { encodeDeployData, getCreate2Address, keccak256 } from 'viem'
+import { agentContracts, compiler, contracts } from './solidity.mjs'
 const { Inkgentic, Pen } = contracts['Inkgentic.sol'], { QuantumCheck } = contracts['Lms.sol']
 // opening a pen can fail inside the pen, so the hub's ABI carries the pen's errors too
 Inkgentic.abi.push(...Pen.abi.filter((x) => x.type === 'error'))
@@ -14,3 +15,23 @@ writeFileSync(new URL('../shared/bytecode.js', import.meta.url), `${note}export 
 writeFileSync(new URL('../shared/check-bytecode.js', import.meta.url), `${note}export const checkBytecode = '0x${QuantumCheck.evm.bytecode.object}'\n`)
 const size = (c, k) => c.evm[k].object.length / 2
 console.log(`Pen ${size(Pen, 'deployedBytecode')} bytes, hub ${size(Inkgentic, 'deployedBytecode')} (init ${size(Inkgentic, 'bytecode')}), check ${size(QuantumCheck, 'deployedBytecode')}; ${compiler}`)
+
+// The agents' contracts are created through a public CREATE2 deployer. An address made that way is a hash of the
+// code, so it is known before the contract exists, and only this code can ever be at it.
+const { Directory, Letterbox, Jobs, Purse, Purses } = agentContracts(), CREATE2 = '0x4e59b44847b379578588920cA78FbF26c0B4956C', SALT = `0x${'0'.repeat(64)}`
+Purses.abi.push(...Purse.abi.filter((x) => x.type === 'error' && !Purses.abi.some((y) => y.name === x.name)))
+const init = {}, at = {}
+const place = (name, c, args = []) => { init[name] = encodeDeployData({ abi: c.abi, bytecode: `0x${c.evm.bytecode.object}`, args }); at[name] = getCreate2Address({ from: CREATE2, salt: SALT, bytecodeHash: keccak256(init[name]) }) }
+place('directory', Directory); place('letterbox', Letterbox); place('jobs', Jobs); place('purses', Purses, [at.jobs, at.letterbox])
+writeFileSync(new URL('../shared/agents-abi.js', import.meta.url), `${note}export const AGENTS = ${JSON.stringify(at)}
+export const CREATE2 = '${CREATE2}'
+export const purseKeySlot = ${Purse.storageLayout.storage.find((x) => x.label === 'keyRoot').slot}n
+export const directoryAbi = ${JSON.stringify(Directory.abi)}
+export const letterboxAbi = ${JSON.stringify(Letterbox.abi)}
+export const jobsAbi = ${JSON.stringify(Jobs.abi)}
+export const pursesAbi = ${JSON.stringify(Purses.abi)}
+export const purseAbi = ${JSON.stringify(Purse.abi)}
+`)
+writeFileSync(new URL('../shared/agents-bytecode.js', import.meta.url), `${note}export const agentsInit = ${JSON.stringify(init)}\n`)
+console.log(Object.entries({ Directory, Letterbox, Jobs, Purse, Purses }).map(([n, c]) => `${n} ${size(c, 'deployedBytecode')} (init ${size(c, 'bytecode')})`).join(', '))
+console.log(at)

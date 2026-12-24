@@ -60,7 +60,7 @@ export function lmsVerify(id, root, message, sig) {
 }
 
 // ───────── keys from one 32-byte secret ─────────
-const derive = (master, label, extra = new Uint8Array()) => sha256(concatBytes(utf8ToBytes(`INKgentic ${label} v1`), master, extra))
+export const derive = (master, label, extra = new Uint8Array()) => sha256(concatBytes(utf8ToBytes(`INKgentic ${label} v1`), master, extra))
 const made = new Map()
 /** The id is public and random, so one secret can serve many pens without sharing leaves between keys. */
 export function signingKey(master, id) {

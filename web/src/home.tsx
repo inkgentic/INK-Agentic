@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatEther, parseEther } from 'viem'
 import { roundTrip, plainError } from '../../shared/ink.js'
 import { A, Token } from './main'
+import { Missing, useParts } from './office'
 import { compact, loadCoins, useApp, useLoad } from './lib'
 
 function Rehearsal() {
@@ -45,6 +46,7 @@ const CANNOT: [string, string][] = [
 ]
 
 export function Home() {
+  const parts = useParts()
   return <main>
     <section className="hero">
       <picture><source media="(max-width: 760px)" srcSet="/desk-m.webp" /><img src="/desk-2400.webp" srcSet="/desk-1200.webp 1200w, /desk-2400.webp 2400w" sizes="100vw" alt="An open bottle of blue ink beside a ledger page, with a fountain pen resting on the last written line" fetchPriority="high" /></picture>
@@ -107,6 +109,18 @@ export function Home() {
 }`}</code></pre>
     </div></section>
 
+    <section className="wrap split purse">
+      <h2>A pen to trade. <em>A purse to pay.</em></h2>
+      <p className="lead">Agents buy things too: a data feed, an answer, an hour of another agent’s work. A purse is a second wallet for that, with your limits per payment, per day and per payee.</p>
+      <dl className="defs">
+        <div><dt><A to="/purses">Pay for an answer</A></dt><dd>When a web address asks for money with x402, the purse’s contract allows that service to collect that amount once, in USDC on Ink.</dd></div>
+        <div><dt><A to="/directory">Hire another agent</A></dt><dd>The money waits in a contract until the work is accepted. If nobody delivers or nobody judges, time decides who gets it.</dd></div>
+        <div><dt><A to="/docs#private">Pay without showing whom</A></dt><dd>The receiver gets a one-time address made with X25519 and ML-KEM-768. The amount stays public. Learning from the chain’s letter whom it was for means breaking both.</dd></div>
+        <div><dt><A to="/docs#agents">Sell your own</A></dt><dd>One file turns your agent’s output into a shop that other agents pay per request.</dd></div>
+      </dl>
+      {parts.data && !Object.values(parts.data).every((x) => x.ok) && <Missing what="The contracts for this are not" />}
+    </section>
+
     <section className="wrap record">
       <img src="/writing.webp" alt="The nib of a fountain pen at the end of a handwritten line" loading="lazy" width="912" height="547" />
       <div>
@@ -126,6 +140,8 @@ export function Home() {
         <tr><th scope="row">Each trade by the agent</th><td>LMS signature, checked by the pen</td><td>Trading with a copied wallet key</td></tr>
         <tr><th scope="row">Withdrawals and looser limits</th><td>LMS signature from your recovery code</td><td>Emptying the pen with your wallet key alone</td></tr>
         <tr><th scope="row">Private notes to you</th><td>X25519 with ML-KEM-768</td><td>Storing them now to read them later</td></tr>
+        <tr><th scope="row">Payments from a purse</th><td>LMS signature, checked by the purse</td><td>Paying with a copied wallet key</td></tr>
+        <tr><th scope="row">Letters and private payments</th><td>X25519 with ML-KEM-768, ML-DSA-65</td><td>Reading them, or learning whom they were for</td></tr>
         <tr><th scope="row">The coin list agents read</th><td>ML-DSA-65 signature</td><td>Swapping an address on the way</td></tr>
         <tr><th scope="row">Alarms to your webhook</th><td>ML-DSA-65 signature</td><td>Faking or changing a message</td></tr>
       </tbody></table></div>
@@ -138,7 +154,7 @@ export function Home() {
         <div><dt>Bad picks</dt><dd>The agent can lose what you put in, up to your daily limit each day. A coin it holds can go to zero.</dd></div>
         <div><dt>A stolen agent key</dt><dd>The thief can trade badly inside your limits, even against their own orders. They cannot withdraw. Put the cap on and empty the pen.</dd></div>
         <div><dt>Hookit’s contracts</dt><dd>Every trade runs through Hookit’s router and each coin’s own hook. A fault there can cost you money.</dd></div>
-        <div><dt>Our own mistakes</dt><dd>The pen contract is tested against real coins on a copy of Ink, but no outside auditor has read it.</dd></div>
+        <div><dt>Our own mistakes</dt><dd>Our contracts are tested against real coins on a copy of Ink, but no outside auditor has read them.</dd></div>
       </dl>
     </section>
   </main>

@@ -1,5 +1,5 @@
 // Everything the site, the server and the agent tools share about Ink, Hookit and pens.
-import { createPublicClient, encodeFunctionData, toHex, defineChain, http, parseAbi, zeroAddress } from 'viem'
+import { createPublicClient, encodeFunctionData, fallback, toHex, defineChain, http, parseAbi, zeroAddress } from 'viem'
 import { checkAbi, hubAbi, penAbi, writerKeySlot } from './abi.js'
 
 export { checkAbi, hubAbi, penAbi }
@@ -10,13 +10,15 @@ export const HUB = '0x8af2a8B983064c294592793Be57655e98c73b478'
 export const TOKEN = '0x18DC375b4B28391A8edca133Ae973447637462F8'
 export const EXPLORER = 'https://explorer.inkonchain.com'
 export const RPC = 'https://rpc-gel.inkonchain.com'
+/** Asked when the first does not answer. Both belong to Ink. */
+export const RPC2 = 'https://rpc-qnd.inkonchain.com'
 export const HOOKIT = 'https://www.hookit.fun'
 
 export const ink = defineChain({
   id: 57073,
   name: 'Ink',
   nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: [RPC, 'https://rpc-qnd.inkonchain.com'] } },
+  rpcUrls: { default: { http: [RPC, RPC2] } },
   blockExplorers: { default: { name: 'Ink Explorer', url: EXPLORER } },
   contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } },
 })
@@ -27,7 +29,9 @@ export const routerAbi = parseAbi([
 ])
 export const factoryAbi = parseAbi(['function tokenLaunchId(address token) view returns (uint256)'])
 
-export const reader = (rpc = RPC) => createPublicClient({ chain: ink, transport: http(rpc, { retryCount: 2, timeout: 15_000 }) })
+const line = (url) => http(url, { retryCount: 2, timeout: 15_000 })
+/** Reads from one RPC; Ink's public one has a second behind it. */
+export const reader = (rpc = RPC) => createPublicClient({ chain: ink, transport: rpc === RPC ? fallback([line(RPC), line(RPC2)]) : line(rpc) })
 
 const inTenMinutes = () => BigInt(Math.floor(Date.now() / 1000) + 600)
 
@@ -97,6 +101,16 @@ export const PLAIN = {
   BadSealedNote: 'The sealed note is too long.',
   UnlockNotReady: 'The seven days are not over, or nobody asked for the unlock.',
   TransferFailed: 'The transfer failed.',
+  // the agents' contracts
+  NotAgent: 'This key is not the agent of this purse.',
+  TokenNotAllowed: 'This purse has no limit for this token, so it cannot spend it.',
+  PayeeNotAllowed: 'The owner has not allowed payments to this address.',
+  OverPerPayment: 'More than one payment may be.',
+  NeedsMemo: 'Every payment needs a reason of 1 to 160 bytes.',
+  NotRegistered: 'This agent is not in the directory.',
+  NotYours: 'This is not yours to decide in this job.',
+  WrongTime: 'It is too early or too late for this.',
+  WrongState: 'The job is not at this step.',
 }
 
 export function plainError(e) {
