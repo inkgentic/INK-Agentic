@@ -69,7 +69,7 @@ The model is `claude-opus-5-6`, which needs 30-day data retention; `INKGENTIC_MO
 
 ## Run the real thing
 
-1. `npm start`, open `/deploy`, and create the contract from your own wallet.
+1. Create the contract, once. Either `npm start` and open `/deploy` with your own wallet, or let the agent's wallet do it: `npm run deploy` shows the cost, `npm run deploy:send` creates it. The contract has no owner, so it does not matter which.
 2. Restart with `INKGENTIC_HUB=<address>`.
 3. Make an agent key with `node agent/cli.mjs new-key`, send that address a little ETH for network fees, and open a pen on the site with the agent's card that it prints.
 4. Put the pen in `.env` as `INKGENTIC_PEN`, then `node agent/cli.mjs status`.

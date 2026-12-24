@@ -20,7 +20,9 @@
     "demo": "node scripts/demo.mjs",
     "agent": "node agent/cli.mjs",
     "desk": "node agent/cli.mjs desk",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "deploy:send": "node scripts/deploy.mjs --send"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

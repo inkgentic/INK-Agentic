@@ -107,7 +107,11 @@ export async function ownerSend(pen: Address, functionName: string, args: unknow
 }
 export async function sendRaw(tx: any) {
   await onInk()
-  return settled(await state.wallet!.sendTransaction({ account: state.account!, chain: ink, ...tx }))
+  const { client, account } = state
+  // Wallets only say "fee estimation failed" when the balance is empty, so look first and bring our own estimate.
+  const [balance, price, gas] = await Promise.all([client!.getBalance({ address: account! }), client!.getGasPrice(), client!.estimateGas({ account: account!, ...tx, stateOverride: [{ address: account!, balance: 10n ** 18n }] })])
+  if (balance < gas * price * 2n) throw new Error(`This wallet has ${eth(balance, 6)} ETH on Ink, too little for the network fee. Send it about 0.001 ETH on the Ink network.`)
+  return settled(await state.wallet!.sendTransaction({ account: account!, chain: ink, ...tx, gas: roomy(gas) }))
 }
 async function settled(hash: `0x${string}`) {
   const receipt = await state.client!.waitForTransactionReceipt({ hash, timeout: 90_000 })
