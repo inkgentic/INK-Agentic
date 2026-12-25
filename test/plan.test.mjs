@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { usualPlans } from '../shared/testplan.js'
 import { backtest, decide, position, readPlan, rebalance, shares } from '../shared/strategy.js'
 const one = (o) => readPlan({ coins: [{ coin: 'X', ...o }] }).rules[0]
 const rule = one({ buyEth: '0.01', every: '6h', takeProfitPct: 40, stopLossPct: 20 })
@@ -98,4 +99,7 @@ test('a price limit buys at or under it, and a total stops the buying for good',
   assert.equal(decide(one({ buyEth: '0.01', every: '1d', maxTotalEth: '0.01', stopLossPct: 10 }), { held: 1, cost: 10, worth: 5, now: 1e6, lastBuyAt: 0, spentEth: 0.01 }).side, 'sell', 'selling goes on')
   const bad = (o, re) => assert.throws(() => one(o), re); bad({ buyEth: '0.01', limitEth: '1e-6' }, /written out/); bad({ buyEth: '0.01', limitEth: '0' }, /written out/); bad({ buyEth: '0.01', limitEth: '1', every: '1d' }, /one way to buy/); bad({ stopLossPct: 5, maxTotalEth: '1' }, /rule that buys/); bad({ buyEth: '0.01', every: '1d', maxTotalEth: '0.005' }, /smaller than one buy/)
   const run = backtest(readPlan({ coins: [{ coin: 'X', buyEth: '0.01', every: '1h', maxTotalEth: '0.03' }] }), { X: series(Array(48).fill(1)) }, { eth: 1 }); assert.equal(run.buys, 3)
+})
+test('the usual plans are all valid, for a calm coin and a wild one', () => {
+  for (const move of [0, 4.4, 28, 300]) { const l = usualPlans('HKT', 0.01, move); assert.equal(l.length, 8); assert.equal(new Set(l.map((x) => x.name)).size, 8); for (const x of l) assert.equal(readPlan(x.plan).rules[0].coin, 'HKT') }
 })

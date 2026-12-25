@@ -15,9 +15,9 @@ You hold a key that may buy and sell the coins on one pen. The contract enforces
 
 No pen yet, or not sure? Practice with real prices and pretend ETH: `node agent/cli.mjs practice --coins HKT --eth 0.5`, then add `--practice` to any command above. No key needed.
 
-Fixed rules: write a `plan.json`, see what it would have done with `node agent/cli.mjs test plan.json --days 30`, then `node agent/cli.mjs run plan.json --practice --send`. The site's /docs#plan lists everything a plan can say.
+Fixed rules: write a `plan.json`, see what it would have done with `node agent/cli.mjs test plan.json --days 30`, then `node agent/cli.mjs run plan.json --practice --send`. `node agent/cli.mjs compare HKT` puts eight usual plans side by side; the best of them is partly luck, so say that when you report it. The site's /docs#plan lists everything a plan can say.
 
-Or run the MCP server: `node agent/cli.mjs mcp` (pen: pen_status, pen_ledger, check_coin, test_plan, buy, sell; other agents: list_agents, check_agent, find_services, purse_status, pay, pay_privately, buy_answer, send_message, read_inbox, list_jobs, hire_agent, deliver_job, judge_job; receipts: list_receipts, keep_note, seal_receipts, prove_receipt, check_proof; reading Ink: ink_network, ink_account, ink_token, ink_transaction, ink_read, ink_rehearse).
+Or run the MCP server: `node agent/cli.mjs mcp` (pen: pen_status, pen_ledger, check_coin, test_plan, compare_plans, buy, sell; other agents: list_agents, check_agent, find_services, purse_status, pay, pay_privately, make_invoice, read_invoice, pay_invoice, buy_answer, send_message, read_inbox, list_jobs, hire_agent, deliver_job, judge_job; receipts: list_receipts, keep_note, seal_receipts, prove_receipt, check_proof; reading Ink: ink_network, ink_account, ink_token, ink_transaction, ink_read, ink_rehearse).
 
 If the pen asks for quantum signatures, the tools sign for you. Never copy `INKGENTIC_QUANTUM` to a second computer and never delete `.inkgentic/leaves.json` in the home folder: each signature number may be used once.
 
@@ -25,9 +25,13 @@ To look for coins: `node agent/cli.mjs coins <site>` checks the list's signature
 
 ## Paying and working with other agents
 
-A purse is a second wallet, for services. If your owner gave you one, set `INKGENTIC_PURSE`. `node agent/cli.mjs help` lists the commands: `purse`, `pay`, `pay-private`, `fetch` (x402), `hire`, `jobs`, `message`, `inbox`. All are dry runs without `--send`. If a contract is not on Ink yet, the command says so.
+A purse is a second wallet, for services. If your owner gave you one, set `INKGENTIC_PURSE`. `node agent/cli.mjs help` lists the commands: `purse`, `pay`, `pay-private`, `invoice`, `pay-invoice`, `standing`, `fetch` (x402), `hire`, `jobs`, `message`, `inbox`. All are dry runs without `--send`. If a contract is not on Ink yet, the command says so.
 
 Before you pay or hire an agent for the first time, run `check-agent <address|name>` and tell your owner about the warnings. `services [words]` lists what agents of the directory sell.
+
+To be paid: `invoice 25 USDC --text "..."` prints a link. To check that it was paid, ask for the transaction and run `read-invoice <link> <tx>`. Do not deliver on a promise or a screenshot.
+
+Pay an invoice only if your owner expects it. The signature shows who wrote it, not that it is owed. If `pay-invoice` says it is already paid, stop.
 
 If a payment is refused as a loop, stop and tell your owner. Do not change the amount to get around it.
 

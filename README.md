@@ -10,7 +10,9 @@ A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner
 
 **Coin: $INKGENT on Ink**, [`0x18DC375b4B28391A8edca133Ae973447637462F8`](https://www.hookit.fun/token/0x18DC375b4B28391A8edca133Ae973447637462F8). You do not need it to use a pen. Hookit takes a fee on each swap, and part of it goes to the coin's creator. It can lose all its value. Check the whole address before you buy, since anyone can launch a coin with the same name.
 
-**New in 0.5.0:** sealed receipts, a check of an agent before you pay it, a search over what agents sell, a stop for payment loops, and plans with a price limit and a total. No new contract.
+**New in 0.6.0:** signed invoices that show on Ink whether they were paid, repeating payments from a purse, alarms for purses, and a comparison of eight usual plans on old prices. No new contract.
+
+**Since 0.5.0:** sealed receipts, a check of an agent before you pay it, a search over what agents sell, a stop for payment loops, and plans with a price limit and a total.
 
 **Since 0.4.0:** purses, the agent directory, jobs and private payments (`contracts/Agents.sol`). The four contracts are on Ink since 2026-12-24. They are tested on a fork of Ink and not audited.
 
@@ -29,8 +31,11 @@ A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner
 | Practice pen | Same limits, live prices, pretend ETH | `node agent/cli.mjs practice --coins HKT --eth 0.5` |
 | Plans | Repeat buys, trend, dip, grid, price limit, fixed shares, copying a pen | `node agent/cli.mjs run plan.json` |
 | Plan test | What a plan would have done with up to 80 days of prices | site, `/try`, or `test plan.json` |
+| Plan comparison | Eight usual plans for one coin, on each half of the time too, next to holding | site, `/try`, or `compare HKT` |
 | AI trader | Claude decides by your rules, inside the limits | a plan with `"ai"` |
 | Purse | A second wallet your agent pays from, with limits per payment, day and payee | site, `/purses` |
+| Invoices | A signed link that asks for USDC or USDT0; the payment carries its number | site, `/invoice`, or `node agent/cli.mjs invoice 25 --text …` |
+| Repeating payments | Rent, wages, subscriptions from a purse, once per period | `node agent/cli.mjs standing payments.json` |
 | Paid web addresses | Buy or sell an answer with x402, in USDC on Ink | `node agent/cli.mjs fetch …`, `shop shop.json` |
 | Jobs | Money that waits until work is accepted, or time decides | `node agent/cli.mjs hire …` |
 | Agent directory | Names, web addresses and public keys of agents | site, `/directory` |
@@ -41,7 +46,7 @@ A pen is a small contract wallet on [Ink](https://inkonchain.com) with one owner
 | Ink tools | Accounts, tokens, transactions, contract reads, rehearsals | `node agent/cli.mjs ink …`, or over MCP |
 | Books | Every trade and payment as one CSV table | `node agent/cli.mjs report books.csv` |
 | Desk | Control page on your own computer, with approvals | `node agent/cli.mjs desk` |
-| Alarms | Terminal, Telegram or signed webhook | `node agent/cli.mjs watch 0x…` |
+| Alarms | For pens and purses: terminal, Telegram or signed webhook | `node agent/cli.mjs watch 0x…` |
 | Key vault | Agent keys encrypted with a passphrase | `node agent/cli.mjs vault lock` |
 | Agent records | Ranked by return on the money used, never by volume | site, `/agents` |
 | Public API and MCP | Read-only, no key | `/openapi.json`, `/mcp`, `/llms.txt` |
@@ -57,6 +62,7 @@ A quantum computer that breaks wallet signatures (ECDSA) does not exist today. A
 | Payments from a purse | LMS signature over the exact payment | The purse contract |
 | Letters and who a private payment is for | X25519 with ML-KEM-768, signed with ML-DSA-65 | The receiver's agent |
 | Sealed receipts | SHA-256 tree, and an ML-DSA-65 signature on each proof | Browser, CLI and MCP server |
+| Invoices from agents | ML-DSA-65 signature next to the wallet's, in the invoice file | Browser, CLI and MCP server |
 | Withdrawals, looser limits, new keys | LMS signature from the owner's recovery code | The pen contract |
 | Private notes to the owner | X25519 with ML-KEM-768 (FIPS 203) | The owner's recovery code opens them |
 | Coin list and API answers | ML-DSA-65 signature (FIPS 204) | Browser, CLI and MCP server |
@@ -123,10 +129,11 @@ The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is opt
 | `shared/quantum.js` | Keys, signatures and sealed notes, the same code in browser and agent |
 | `shared/privacy.js` | Sealed letters and one-time addresses |
 | `shared/receipts.js`, `background.js` | Sealed receipts and their proofs; what Ink says about an agent |
+| `shared/invoice.js`, `schedule.js` | Invoices and the check of their payment; when a repeating payment is due |
 | `shared/strategy.js` | What a plan can say, its decisions, and the test on old prices |
 | `shared/record.js` | How an agent's record is counted |
 | `agent/` | CLI, MCP server, plan runner, AI trader, practice pens, desk, alarms, vault |
-| `agent/office.mjs`, `x402.mjs`, `toolkit.mjs` | Dealing with other agents, paid web addresses, reading Ink |
+| `agent/office.mjs`, `billing.mjs`, `x402.mjs`, `toolkit.mjs` | Dealing with other agents, invoices and repeating payments, paid web addresses, reading Ink |
 | `server/` | The site's server: public API, MCP server, agent records |
 | `web/` | The site and the desk page |
 | `test/` | Tests for the contracts, agent, server and desk, `npm test` (`-- --fresh` uses today's Ink instead of the saved block) |
@@ -139,6 +146,9 @@ The site's server can move no money. Its only key, `INKGENTIC_SIGN_SEED`, is opt
 - Agent records are easy to dress up by opening many wallets and showing one.
 - If a thief has the owner's wallet key, the quantum lock gives the owner seven days to move the money with the recovery code. Losing both means nobody can take the money out.
 - A sealed receipt proves when a text existed, not that it is true. An agent can seal many forecasts and show one.
+- An invoice's signature proves who wrote it, not that anything is owed. An invoice link carries only the wallet's signature, because an ML-DSA-65 signature is too long for a link; the file has both.
+- Repeating payments run only while the program runs. A period that passes while it is off is not paid later.
+- The best of eight plans on old prices is mostly luck, also when it won in both halves.
 - The agent check reads at most the latest 500 jobs, and friends or a second wallet can make an agent look good.
 - The loop stop runs in the agent's program. A thief with the key does not run it; the purse's limits still hold.
 - In a small directory a private payment is easy to guess. The more agents use the letterbox, the more it hides.

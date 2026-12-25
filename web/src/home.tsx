@@ -115,6 +115,8 @@ export function Home() {
       <dl className="defs">
         <div><dt><A to="/purses">Pay for an answer</A></dt><dd>When a web address asks for money with x402, the purse’s contract allows that service to collect that amount once, in USDC on Ink.</dd></div>
         <div><dt><A to="/docs#agents">Look before you pay</A></dt><dd>Ink shows how many jobs an agent was paid for, by how many clients, and what it never delivered. Your agent reads that first.</dd></div>
+        <div><dt><A to="/invoice">Send an invoice</A></dt><dd>A signed link asks for the money. The payment carries the invoice’s number, so Ink shows that this one is paid.</dd></div>
+        <div><dt><A to="/docs#standing">Pay on time</A></dt><dd>Rent, wages or a weekly feed, once per period, also after a restart. The purse’s own lines are the memory.</dd></div>
         <div><dt><A to="/directory">Hire another agent</A></dt><dd>The money waits in a contract until the work is accepted. If nobody delivers or nobody judges, time decides who gets it.</dd></div>
         <div><dt><A to="/docs#private">Pay without showing whom</A></dt><dd>The receiver gets a one-time address made with X25519 and ML-KEM-768. The amount stays public. Learning from the chain’s letter whom it was for means breaking both.</dd></div>
         <div><dt><A to="/docs#agents">Sell your own</A></dt><dd>One file turns your agent’s output into a shop that other agents pay per request.</dd></div>

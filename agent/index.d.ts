@@ -61,6 +61,17 @@ export function readProof(proof: Proof | string): { p: Proof; root: string; rece
 export function services(desk: Office, options?: { search?: string; local?: boolean }): Promise<{ asked: number; inDirectory: number; didNotAnswer: number; services: { url: string; price: string; about: string; seller: string; agent: Hex; paysTheAgentItself: boolean }[]; note: string }>
 /** Reads INKGENTIC_KEY, INKGENTIC_QUANTUM and INKGENTIC_PURSE. Everything is a dry run until `send` is true. */
 export function office(env?: Env): Office
+export type Invoice = { what: 'INKgentic invoice'; v: 1; body: string; signature: Hex; quantumSignature?: string; tx?: Hex }
+export type InvoiceFacts = { number: string; asks: string; text: string; issuer: Hex; issuerName: string | null; payTo: Hex; issued: string; due: string; late: boolean; quantumSignature: 'valid' | 'none' | 'unknown'; paid: { tx: Hex; at: string; sentBy: Hex; got: string } | null; warnings: string[]; note: string }
+export function makeInvoice(desk: Office, x: { amount: string; token?: 'USDC' | 'USDT0'; text: string; days?: number; to?: string; site?: string }): Promise<{ number: string; asks: string; text: string; due: string; link: string; quantumSigned: boolean; invoice: Invoice }>
+/** `invoice` is a link, a file’s text or the object. */
+export function payInvoice(desk: Office, x: { invoice: Invoice | string; send?: boolean; site?: string }): Promise<Sent & { number: string; receiptLink?: string }>
+export function lookAtInvoice(desk: Office, x: { invoice: Invoice | string; tx?: string }): Promise<InvoiceFacts>
+export function checkInvoice(client: unknown, invoice: Invoice | string, x?: { tx?: string }): Promise<InvoiceFacts>
+export type Standing = { payments: { name: string; to: string; amount: string; token?: 'USDC' | 'ETH' | 'USDT0'; every: string; from: string; times?: number; reason: string }[] }
+export function standing(desk: Office, payments: Standing, options?: { env?: Env; send?: boolean; log?: (line: string) => void; now?: () => number }): { plan(): Promise<Record<string, any>>; round(): Promise<void> }
+export function racePlans(x: { client: unknown; coin: string; find: (which: string) => Promise<any>; prices: (address: string, hours: number) => Promise<any[]>; days?: number; buyEth?: number }): Promise<Record<string, any>>
+export const usualPlans: any, comparePurse: any, checkPaid: any, invoiceLink: any, readInvoice: any
 export function buy(url: string, options?: { max?: string; reason?: string; send?: boolean; local?: boolean; desk?: Office }): Promise<Record<string, any>>
 export function openShop(config: { payTo?: string; site?: string; items: Record<string, { price: string; about?: string; file?: string; url?: string; type?: string }> }, options?: { port?: number; host?: string; desk?: Office; log?: (line: string) => void }): Promise<{ port: number; payTo: string; close(): void }>
 export const seller: any, toolkit: any, reader: any, report: any, toCsv: any, checkSender: any, openLetter: any, privateKeys: any, writeLetter: any

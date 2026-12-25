@@ -1,6 +1,6 @@
 {
   "name": "inkgentic",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Give an AI agent a pen, not the bottle: contract-enforced trading limits on Ink, with quantum-safe signatures.",

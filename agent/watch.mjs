@@ -1,9 +1,10 @@
-// Watches pens and tells the owner what happened. It only reads, so it needs no key.
+// Watches pens and purses and tells the owner what happened. It only reads, so it needs no key.
 // Messages wait in a file until they are delivered, so a restart or a dead network loses none.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { formatEther, getAddress, isAddress } from 'viem'
+import { AGENTS, PURSE_KIND, purseAbi, pursesAbi, readJobs, readPurse, showMoney } from '../shared/agents.js'
 import { RPC, readLines, readPen, reader } from '../shared/ink.js'
 import { hasKey } from '../shared/quantum.js'
 import { alertKey } from '../shared/listing.js'
@@ -49,6 +50,54 @@ export function compare(a, b, lines, now) {
   if (moved > 0n) say('added', `${eth(moved)} was added to the pen.`)
   return out
 }
+/** The same for a purse. `jobs`: work this purse pays for that is delivered and waits for a word. */
+export const digestPurse = (s, gas, jobs) => ({
+  name: s.name, agent: s.agent, capped: s.capped, lines: Number(s.lineCount), expiry: Number(s.expiry), anyone: s.payAnyone, payees: s.payees.map((x) => x.toLowerCase()).sort(), key: s.keyRoot, keyNext: s.keyNext, gas: String(gas), jobs,
+  money: Object.fromEntries(s.tokens.map((t) => [t.token, { has: String(t.balance), one: String(t.perPayment), day: String(t.perDay) }])),
+})
+/** Pure. `open` is what services may still collect after an authorization, per token; it goes into the next look. */
+export function comparePurse(a, b, lines, now) {
+  const out = [], say = (type, text, urgent = false) => out.push({ type, text, urgent }), told = (k) => a?.told?.[k], open = { ...a?.open }
+  for (const l of lines) say('payment', `${{ paid: 'Paid', authorized: 'Allowed a service to collect', 'hidden payment': 'Paid privately', hired: 'Locked for a job' }[PURSE_KIND[l.kind]]} ${showMoney(BigInt(l.amount), l.token)}, to ${l.to}. “${l.memo}”`)
+  if (b.expiry <= now && !told('ended')) say('ended', 'The end date has passed. The agent can no longer pay.', true)
+  else if (b.expiry - now < 3 * DAY && b.expiry > now && !told('ends_soon')) say('ends_soon', `The purse ends on ${date(b.expiry)}.`)
+  if (BigInt(b.gas) < LOW_GAS && !told('low_gas')) say('low_gas', `The agent has ${eth(b.gas)} left for network fees.`, true)
+  if (hasKey({ root: b.key }) && b.keyNext >= 924 && !told('few_signatures')) say('few_signatures', `The agent’s quantum key has ${1024 - b.keyNext} signatures left. Make new keys soon.`)
+  for (const j of b.jobs) {
+    if (!told(`job_${j.id}`)) say(`job_${j.id}`, `Job ${j.id} was delivered: “${j.brief}”. Judge it before ${date(j.judgeBy)}. After that the worker is paid ${j.pays} without your word.`)
+    if (j.judgeBy - now < DAY && !told(`job_last_${j.id}`)) say(`job_last_${j.id}`, `Job ${j.id} is paid by itself ${j.judgeBy <= now ? 'now' : `on ${date(j.judgeBy)}`} if nobody judges it.`, true)
+  }
+  if (!a) return { events: out, open }
+  if (a.capped !== b.capped) say(b.capped ? 'cap_on' : 'cap_off', b.capped ? 'The cap is on. The agent cannot pay.' : 'The cap is off. The agent can pay again.', !b.capped)
+  if (a.agent !== b.agent || a.key !== b.key) say('agent_key', a.agent !== b.agent ? `The purse has another agent now: ${b.agent}.` : hasKey({ root: b.key }) ? 'The agent’s quantum key was changed.' : 'The agent’s quantum key was removed.', true)
+  if (a.expiry !== b.expiry) say('end_date', `The end date is now ${date(b.expiry)}.`, true)
+  if (a.anyone !== b.anyone) say('anyone', b.anyone ? 'The purse may pay anyone now.' : 'The purse may pay listed addresses only now.', b.anyone)
+  const added = b.payees.filter((x) => !a.payees.includes(x)), gone = a.payees.filter((x) => !b.payees.includes(x))
+  if (added.length) say('payees', `It may now pay ${added.join(', ')}.`, true)
+  if (gone.length) say('payees_off', `It may no longer pay ${gone.join(', ')}.`)
+  for (const [token, m] of Object.entries(b.money)) {
+    const was = a.money[token] ?? { has: '0', one: '0', day: '0' }, show = (x) => showMoney(BigInt(x), token), of = lines.filter((l) => l.token === token), sum = (list) => list.reduce((t, l) => t + BigInt(l.amount), 0n)
+    if (was.one !== m.one || was.day !== m.day) say('limits', m.one === '0' ? `It can no longer spend ${show(1).split(' ').slice(1).join(' ')}.` : `New limits: ${show(m.one)} per payment, ${show(m.day)} per day.`, BigInt(m.one) > BigInt(was.one) || BigInt(m.day) > BigInt(was.day))
+    const waits = [...(open[token] ?? []), ...of.filter((l) => PURSE_KIND[l.kind] === 'authorized').map((l) => ({ at: Number(l.at), left: String(l.amount) }))]
+    let moved = BigInt(m.has) - BigInt(was.has) + sum(of.filter((l) => PURSE_KIND[l.kind] !== 'authorized'))
+    for (const w of waits) if (moved < 0n) { const taken = -moved < BigInt(w.left) ? -moved : BigInt(w.left); w.left = String(BigInt(w.left) - taken); moved += taken }
+    if (moved < 0n) say('withdrawn', `${show(-moved)} left the purse, not through a payment.`, true)
+    if (moved > 0n) say('added', `${show(moved)} came into the purse.`)
+    open[token] = waits.filter((w) => w.left !== '0' && now - w.at < 2 * DAY) // an authorization lasts a day at most
+    if (BigInt(m.one) > 0n && BigInt(m.has) < BigInt(m.one) && BigInt(was.has) >= BigInt(was.one) && BigInt(was.has) > 0n) say('low_money', `Only ${show(m.has)} left, less than one full payment.`)
+  }
+  return { events: out, open }
+}
+const rememberPurse = (a, b, events, open, now) => {
+  const told = Object.fromEntries(Object.entries(a?.told ?? {}).filter(([k]) => { const id = /^job_(?:last_)?(\d+)$/.exec(k)?.[1]; return id === undefined || b.jobs.some((j) => String(j.id) === id) }))
+  for (const e of events) told[e.type] = true
+  if (b.expiry > now) delete told.ended
+  if (b.expiry - now >= 3 * DAY) delete told.ends_soon
+  if (BigInt(b.gas) >= LOW_GAS) delete told.low_gas
+  if (b.keyNext < 924) delete told.few_signatures
+  return { ...b, kind: 'purse', open, told }
+}
+
 /** Warnings are said once; they are armed again when the situation has passed. */
 const remember = (a, b, events, now) => {
   const told = { ...a?.told }, loss = -BigInt(b.booked)
@@ -82,21 +131,54 @@ export function channels(env = process.env, log = console.log) {
 
 export function watcher(pens, { env = process.env, client = reader(env.INKGENTIC_RPC || RPC), log = console.log, to = channels(env, log), now = () => Math.floor(Date.now() / 1000) } = {}) {
   const bad = pens.find((p) => !isAddress(p))
-  if (bad !== undefined || !pens.length) throw new Plain('Name the pens to watch by address.')
+  if (bad !== undefined || !pens.length) throw new Plain('Name the pens and purses to watch by address.')
   const list = pens.map((p) => getAddress(p)), path = join(home(env), 'watch.json')
   const load = () => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { pens: {}, waiting: [] })
   const failing = new Map()
+  const kinds = new Map()
+  /** Only the purses contract knows which purses are real; everything else is read as a pen. */
+  async function isPurse(address) {
+    if (!kinds.has(address)) {
+      // a pen answers snapshot() in another shape, so any failure here means "not a purse"; `look` keeps that answer only once the pen could be read
+      const owner = await readPurse(client, address, 0).then((r) => r.snap.owner, () => null)
+      const of = owner ? await client.readContract({ address: AGENTS.purses, abi: pursesAbi, functionName: 'pursesOf', args: [owner] }).catch(() => []) : []
+      if (!of.some((x) => x.toLowerCase() === address.toLowerCase())) return false
+      kinds.set(address, true)
+    }
+    return kinds.get(address)
+  }
+  /** Newest first, without lines that arrived after the snapshot. */
+  async function newLines(purse, fresh, count) {
+    const of = (functionName, args = []) => client.readContract({ address: purse, abi: purseAbi, functionName, args }), all = []
+    const later = Number((await of('snapshot')).lineCount) - count
+    while (all.length < fresh) { const part = await of('lines', [BigInt(later + all.length), BigInt(Math.min(200, fresh - all.length))]); if (!part.length) break; all.push(...part) }
+    return all
+  }
+  async function lookAtPurse(purse, a) {
+    const { snap } = await readPurse(client, purse, 0), fresh = a ? Math.max(0, Number(snap.lineCount) - a.lines) : 0
+    const [gas, jobs, lines] = await Promise.all([client.getBalance({ address: snap.agent }), readJobs(client, { party: purse, take: 50 }), fresh ? newLines(purse, fresh, Number(snap.lineCount)) : []])
+    const waiting = jobs.filter((j) => j.state === 'delivered' && j.client.toLowerCase() === purse.toLowerCase()).map((j) => ({ id: j.id, brief: j.brief, pays: j.pays, judgeBy: Date.parse(j.judgeBy) / 1000 }))
+    const b = digestPurse(snap, gas, waiting), { events, open } = comparePurse(a, b, [...lines].reverse().map((l) => ({ ...l, kind: Number(l.kind) })), now())
+    return { name: snap.name, events, state: rememberPurse(a, b, events, open, now()) }
+  }
   async function look() {
     const all = load()
     for (const pen of list) {
       try {
+        if (all.pens[pen]?.kind === 'purse' || (await isPurse(pen))) {
+          const { name, events, state } = await lookAtPurse(pen, all.pens[pen])
+          for (const [i, e] of events.entries()) all.waiting.push({ id: createHash('sha256').update(JSON.stringify([pen, now(), i, e])).digest('hex').slice(0, 24), at: now(), purse: pen, name, ...e, left: to.map((c) => c.name) })
+          all.pens[pen] = state
+          if (failing.delete(pen)) log(`${name}: reading works again`)
+          continue
+        }
         const block = await client.getBlockNumber({ cacheTime: 0 }), s = await readPen(client, pen, block), gas = await client.getBalance({ address: s.writer })
         const a = all.pens[pen], b = digest(s, gas), fresh = a ? Math.max(0, b.lines - a.lines) : 0
         const raw = fresh ? await readLines(client, pen, 0, Math.min(fresh, 1000), block) : []
         const lines = await Promise.all([...raw].reverse().map(async (l) => ({ ...l, kind: Number(l.kind), symbol: (await describe(client, l.coin)).symbol })))
         const events = compare(a, b, lines, now())
         for (const [i, e] of events.entries()) all.waiting.push({ id: createHash('sha256').update(JSON.stringify([pen, now(), i, e])).digest('hex').slice(0, 24), at: now(), pen, name: s.name, ...e, left: to.map((c) => c.name) })
-        all.pens[pen] = remember(a, b, events, now())
+        all.pens[pen] = remember(a, b, events, now()); kinds.set(pen, false)
         if (failing.delete(pen)) log(`${s.name}: reading works again`)
       } catch (e) { const n = (failing.get(pen) ?? 0) + 1; failing.set(pen, n); if (n === 1 || n % 30 === 0) log(`${pen}: could not be read (${explain(e)})`) }
     }

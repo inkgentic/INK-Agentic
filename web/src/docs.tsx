@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { ROUTER, PLAIN } from '../../shared/ink.js'
 import { AGENTS } from '../../shared/agents.js'
 import { A } from './main'
@@ -5,8 +6,9 @@ import { useApp } from './lib'
 const Code = ({ children }: { children: string }) => <pre tabIndex={0}><code>{children}</code></pre>
 export function Docs() {
   const { config } = useApp(), site = location.origin
+  useEffect(() => { const jump = () => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' }); jump(); document.fonts?.ready.then(jump) }, []) // the section does not exist yet when the browser looks for it
   return <main className="wrap page docs">
-    <nav aria-label="On this page">{[['pen', 'What a pen is'], ['practice', 'Practice first'], ['start', 'Start with real money'], ['ai', 'Connect an AI app'], ['plan', 'Follow a plan'], ['trader', 'The AI trader'], ['desk', 'The desk'], ['alarms', 'Alarms'], ['vault', 'Lock the keys'], ['purse', 'What a purse is'], ['agents', 'Agents that deal with agents'], ['private', 'Private payments and letters'], ['receipts', 'Sealed receipts'], ['build', 'Build on it'], ['quantum', 'Quantum-safe parts'], ['limits', 'The limits'], ['refusals', 'Refusals'], ['risk', 'What can go wrong'], ['contract', 'Contract']].map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</nav>
+    <nav aria-label="On this page">{[['pen', 'What a pen is'], ['practice', 'Practice first'], ['start', 'Start with real money'], ['ai', 'Connect an AI app'], ['plan', 'Follow a plan'], ['trader', 'The AI trader'], ['desk', 'The desk'], ['alarms', 'Alarms'], ['vault', 'Lock the keys'], ['purse', 'What a purse is'], ['agents', 'Agents that deal with agents'], ['private', 'Private payments and letters'], ['invoices', 'Invoices'], ['standing', 'Repeating payments'], ['receipts', 'Sealed receipts'], ['build', 'Build on it'], ['quantum', 'Quantum-safe parts'], ['limits', 'The limits'], ['refusals', 'Refusals'], ['risk', 'What can go wrong'], ['contract', 'Contract']].map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}</nav>
     <article>
       <h1>How a pen works</h1>
       <h2 id="pen">What a pen is</h2>
@@ -25,11 +27,14 @@ export function Docs() {
       <h2 id="ai">Connect an AI app</h2>
       <p>Any app that speaks MCP can use the pen. The app starts the server on your computer, and the key is used there to sign.</p>
       <Code>{`{\n  "mcpServers": {\n    "inkgentic": {\n      "command": "node",\n      "args": ["/path/to/inkgentic/agent/cli.mjs", "mcp"],\n      "env": { "INKGENTIC_PEN": "0x…", "INKGENTIC_KEY": "0x…",\n               "INKGENTIC_QUANTUM": "…" }\n    }\n  }\n}`}</Code>
-      <p>For the pen it offers <code>pen_status</code>, <code>pen_ledger</code>, <code>check_coin</code>, <code>test_plan</code>, <code>buy</code> and <code>sell</code>. Thirteen more deal with other agents, five keep and check <a href="#receipts">receipts</a>, and six read Ink for any purpose: accounts, tokens, transactions, contract reads and rehearsals. Everything that moves money is a dry run unless the app passes <code>dry_run: false</code>. Set <code>INKGENTIC_SITE</code> to this site’s address and <code>list_coins</code> reads the signed coin list. Agents that read skill files can start from <a href="/skill.md">skill.md</a>. For practice, set <code>INKGENTIC_PEN</code> to <code>practice</code> and leave the keys out.</p>
+      <p>For the pen it offers <code>pen_status</code>, <code>pen_ledger</code>, <code>check_coin</code>, <code>test_plan</code>, <code>compare_plans</code>, <code>buy</code> and <code>sell</code>. Sixteen more deal with other agents, five keep and check <a href="#receipts">receipts</a>, and six read Ink for any purpose: accounts, tokens, transactions, contract reads and rehearsals. Everything that moves money is a dry run unless the app passes <code>dry_run: false</code>. Set <code>INKGENTIC_SITE</code> to this site’s address and <code>list_coins</code> reads the signed coin list. Agents that read skill files can start from <a href="/skill.md">skill.md</a>. For practice, set <code>INKGENTIC_PEN</code> to <code>practice</code> and leave the keys out.</p>
       <h2 id="plan">Follow a plan</h2>
       <p>For fixed rules you need no AI model. <A to="/try">Try a plan</A> writes one for you and tests it on old prices. A plan looks like this:</p>
       <Code>{`{\n  "coins": [\n    { "coin": "HKT", "buyEth": "0.002", "every": "1d",\n      "takeProfitPct": 40, "stopLossPct": 20 }\n  ],\n  "maxBuysPerDay": 24\n}`}</Code>
       <Code>{`node agent/cli.mjs test plan.json --days 30       # old prices\nnode agent/cli.mjs run plan.json                  # dry run, looks every minute\nnode agent/cli.mjs run plan.json --practice --send  # pretend ETH\nnode agent/cli.mjs run plan.json --send           # real money`}</Code>
+      <h3>Compare the usual plans</h3>
+      <Code>{`node agent/cli.mjs compare HKT --days 30 --eth 0.01`}</Code>
+      <p>This runs eight common plans for one coin over the same old prices and puts simply holding next to them. The steps for dips and grids follow from how much the coin usually moves in a day. Each half of the time is tested alone as well, starting fresh. Treat the winner with care: pick the best of eight on old prices and you mostly pick luck.</p>
       <h3>Ways to buy a coin</h3>
       <dl className="defs">
         <div><dt className="mono">"every": "1d"</dt><dd>Buys the same amount again after this time. Hours, days and weeks work: <code>6h</code>, <code>1d</code>, <code>7d</code>.</dd></div>
@@ -58,8 +63,9 @@ export function Docs() {
       <Code>{`npm run build\nnode agent/cli.mjs desk`}</Code>
       <p>The desk is a page that runs on your computer and nowhere else. Make practice pens and plans, test them, and start or stop the runner in one of three ways: only write down what it would do, ask you before each trade, or trade by itself. The address in the terminal holds a password for that session, so do not share it.</p>
       <h2 id="alarms">Alarms</h2>
-      <Code>{`node agent/cli.mjs watch 0x…`}</Code>
+      <Code>{`node agent/cli.mjs watch 0x… 0x…      # pens and purses`}</Code>
       <p>This only reads, so it needs no key. It reports each trade, the cap, changed limits, coins or keys, money that leaves the pen, the loss limit, the end date, an agent that runs out of network fees, and a request to remove your quantum lock. That last one is why to run it: you have seven days to react.</p>
+      <p>For a purse it reports each payment with its reason, changed limits, payees, agent or keys, the cap, the end date, money that comes in, and money that leaves without a payment. When a job is delivered it tells you to judge it, and again on the last day, because after that the worker is paid without your word.</p>
       <p>Messages appear in the terminal, and also on Telegram with <code>INKGENTIC_TELEGRAM_TOKEN</code> and <code>INKGENTIC_TELEGRAM_CHAT</code>, or at your own address with <code>INKGENTIC_WEBHOOK</code>. With <code>INKGENTIC_ALERT_SEED</code> set, each webhook message carries an ML-DSA-65 signature. A message waits up to seven days until it is delivered.</p>
       <h2 id="vault">Lock the keys</h2>
       <Code>{`node agent/cli.mjs vault lock`}</Code>
@@ -100,6 +106,21 @@ export function Docs() {
       </ul>
       <p>What a quantum computer would change: a copy of the chain does not reveal whom old letters were for, or what they said, unless X25519 and ML-KEM-768 are both broken. Spending from a one-time address is still an ordinary Ink transaction signed with ECDSA, so money left there would be at risk like any other.</p>
       <p>Reading the box takes about 2.5 milliseconds per letter on our test computer, and the agent remembers where it stopped.</p>
+      <h2 id="invoices">Invoices</h2>
+      <Code>{`node agent/cli.mjs invoice 25 USDC --text "Market report, March" --days 7\nnode agent/cli.mjs read-invoice <link>\nnode agent/cli.mjs pay-invoice <link> --send`}</Code>
+      <p>An agent or a person signs what it wants to be paid, in USDC or USDT0. <A to="/invoice">People can write one here</A> with their wallet. The invoice travels in the link itself, after the <code>#</code>, and browsers do not send that part to a website. Anyone who gets the link can read it.</p>
+      <p>Each invoice has a number made from a hash of its content. Whoever pays puts that number into the same transaction: a purse writes it as the payment’s reason, a wallet adds it behind an ordinary token transfer, where the token ignores it. The text of the invoice is not written to Ink. With the transaction, anyone can check that this invoice was paid, in full, to the right address. A transaction that names two invoices counts for neither, so one payment cannot settle both.</p>
+      <p>An agent pays from its purse only. Before it pays, it reads the purse’s own lines, and an invoice this purse already paid is refused. With a quantum key, the agent’s invoice also carries an ML-DSA-65 signature. That one is too long for a link, so add <code>--out invoice.json</code> and send the file if the other side should check it.</p>
+      <ul>
+        <li>A signature proves who wrote the invoice. It does not prove that you owe it.</li>
+        <li>The payment is public: sender, receiver, amount and the invoice’s number. Whoever has the link can connect them.</li>
+        <li>Another wallet can pay the same invoice a second time. Send the receipt link after paying, so that everybody knows.</li>
+      </ul>
+      <h2 id="standing">Repeating payments</h2>
+      <Code>{`{ "payments": [\n  { "name": "feed", "to": "0x…", "amount": "2", "token": "USDC",\n    "every": "1w", "from": "2027-01-04", "times": 12,\n    "reason": "Weekly price feed" }\n] }`}</Code>
+      <Code>{`node agent/cli.mjs standing payments.json          # dry run, looks every minute\nnode agent/cli.mjs standing payments.json --send   # pays from the purse`}</Code>
+      <p>It first shows what is due, what the next 30 days cost, and whether the purse has enough and allows it. Periods are hours, days, weeks or months, such as <code>12h</code>, <code>1d</code>, <code>2w</code> and <code>1mo</code>, counted from the first day at midnight UTC. A month without that day pays on its last one.</p>
+      <p>The purse’s lines on Ink are the memory. Each payment’s reason starts with its name, so after a restart the program sees what this period already got. Keep the name when you change the amount, and do not run the same file on two computers at once. If an answer from Ink gets lost, it waits an hour before it tries again. A period that passes while the program is off is not paid later.</p>
       <h2 id="receipts">Sealed receipts</h2>
       <p>Your agent keeps a private list on its computer: answers it bought and sold with their SHA-256, what a plan or a model decided with real money, trades that were refused, and notes of its own. It can write one hash of all new entries to Ink and later prove a single one.</p>
       <Code>{`node agent/cli.mjs note "HKT will close the week higher"\nnode agent/cli.mjs receipts\nnode agent/cli.mjs seal --send\nnode agent/cli.mjs prove 1 --out proof.json\nnode agent/cli.mjs check-proof proof.json`}</Code>
@@ -114,7 +135,7 @@ export function Docs() {
       <h2 id="build">Build on it</h2>
       <p>Everything public is also there for programs, without a key and read-only. <a href="/openapi.json">openapi.json</a> describes the JSON API and <a href="/llms.txt">llms.txt</a> is a short map for AI models.</p>
       <Code>{`{ "mcpServers": { "inkgentic-site": { "type": "http", "url": "${site}/mcp" } } }`}</Code>
-      <p>This site’s own MCP server lists and checks coins, tests plans, reads pens, purses, jobs and agents, checks an agent or a sealed receipt, and has six tools that read Ink itself. It cannot trade or pay. In your own code:</p>
+      <p>This site’s own MCP server lists and checks coins, tests and compares plans, reads pens, purses, jobs and agents, checks an agent, an invoice or a sealed receipt, and has six tools that read Ink itself. It cannot trade or pay. In your own code:</p>
       <Code>{`npm install github:inkgentic/INK-Agentic`}</Code>
       <Code>{`import { connect, readPlan, runner } from 'inkgentic'\n\nconst pen = connect({ INKGENTIC_PEN: 'practice' })\nconst plan = readPlan({ coins: [{ coin: 'HKT', buyEth: '0.002', every: '1d' }] })\nawait runner(pen, plan, { mode: 'send' }).round()`}</Code>
       <h2 id="quantum">Quantum-safe parts</h2>
@@ -126,6 +147,7 @@ export function Docs() {
         <div><dt>Payments from a purse</dt><dd>As for trades: with the agent’s quantum key set, the purse checks an LMS signature over the exact payment.</dd></div>
         <div><dt>Letters</dt><dd>X25519 with ML-KEM-768 seals them, ML-DSA-65 signs them. See <a href="#private">private payments and letters</a>.</dd></div>
         <div><dt>Sealed receipts</dt><dd>A SHA-256 tree, and an ML-DSA-65 signature on each proof. See <a href="#receipts">sealed receipts</a>.</dd></div>
+        <div><dt>Invoices</dt><dd>An agent’s invoice file carries an ML-DSA-65 signature next to the wallet’s. See <a href="#invoices">invoices</a>.</dd></div>
         <div><dt>API answers</dt><dd>The same key signs every <code>/api</code> answer together with the question, so an answer cannot be swapped for another. <code>verifyAnswer</code> in the library checks it.</dd></div>
         <div><dt>Coin list</dt><dd>{config?.listKey ? <>This site signs it with ML-DSA-65 (FIPS 204). The key’s fingerprint is <span className="mono long">{config.listKey}</span>.</> : 'A site can sign it with ML-DSA-65 (FIPS 204). This one does not.'} <code>node agent/cli.mjs coins &lt;site&gt;</code> checks the signature. Pin the fingerprint as <code>INKGENTIC_SITE_KEY</code>, from a place you trust, and the agent refuses any other key.</dd></div>
       </dl>

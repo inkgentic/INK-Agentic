@@ -7,9 +7,10 @@ import { isAddress } from 'viem'
 import { HOOKIT, HUB, RPC, RPC2, reader } from '../shared/ink.js'
 import { AGENTS, present, readDirectory, readJobs, readPurse } from '../shared/agents.js'
 import { background } from '../shared/background.js'
+import { checkInvoice } from '../shared/invoice.js'
 import { checkProof } from '../shared/receipts.js'
 import { fetchCandles, fetchCoins } from '../shared/hookit.js'
-import { summary, testPlan } from '../shared/testplan.js'
+import { racePlans, summary, testPlan } from '../shared/testplan.js'
 import { VERSION } from '../shared/version.js'
 import { Plain, checkCoin, explain, pickCoins } from '../agent/core.mjs'
 import { board } from './board.mjs'
@@ -70,6 +71,8 @@ const api = {
   purse: (address) => keep(`purse ${address.toLowerCase()}`, 15_000, () => readPurse(client, address, 50).then((p) => p.show, () => { throw new Gone(404, 'There is no purse at this address.') })),
   background: (address) => keep(`background ${address.toLowerCase()}`, 60_000, () => background(client, address)),
   proof: (json) => checkProof(client, json).catch((e) => { throw new Plain(e.message) }),
+  invoice: (json, tx) => checkInvoice(client, json, { tx }).catch((e) => { throw new Plain(e.message) }),
+  race: async (which, days, buyEth) => { const c = await pick(which); return keep(`race ${c.address} ${days} ${buyEth}`, 300_000, () => racePlans({ client, coin: c.address, days, buyEth, find: async () => c, prices: candles })) },
   status: () => keep('status', 15_000, async () => {
     const [block, list, agents, code] = await Promise.all([client.getBlock().catch(() => null), getCoins().catch(() => null), keep('agents', 60_000, () => present(client)).catch(() => null), hub ? client.getCode({ address: hub }).catch(() => null) : null])
     const age = block && Math.floor(Date.now() / 1000) - Number(block.timestamp)
@@ -113,6 +116,7 @@ async function route(path, query, req) {
     case '/api/agents': slow(1); return api.board().agents()
     case '/api/pens': slow(1); return api.board().pens(whole('skip', 0, 0, 1e6), whole('take', 50, 1, 100))
     case '/api/stats': slow(1); return api.board().stats()
+    case '/api/compare': { slow(5); if (!query.get('coin')) throw new Gone(400, 'Say which coin: /api/compare?coin=HKT'); const eth = Number(query.get('eth') ?? 0.01); return api.race(query.get('coin'), whole('days', 30, 8, 80), eth) }
     case '/api/check': slow(3); if (!query.get('coin')) throw new Gone(400, 'Say which coin: /api/check?coin=HKT'); return api.check(query.get('coin'), query.get('eth') ?? '0.01')
   }
   return null

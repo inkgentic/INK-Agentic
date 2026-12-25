@@ -15,6 +15,7 @@ Start without money
   practice --coins HKT,INKU --eth 0.5    make a practice pen: real prices, pretend ETH
        also --name, --per-buy, --per-day, --max-loss, --days, --replace
   test <plan.json> --days 30             what a plan would have done with past prices
+  compare <coin> --days 30 --eth 0.01    eight usual plans on the same old prices, and on each half
   desk                                   open the control page on this computer
 
 Keys
@@ -34,7 +35,7 @@ Trade
        add --practice [name] to any of these to use a practice pen
 
 Look
-  watch <pen> [pen…]               tell me when something happens to these pens; --once for one look
+  watch <pen|purse> [more…]        tell me when something happens to them; --once for one look
   coins <site>                     a site's coin list, after checking its signature
   mcp                              start the MCP server for an AI app
 
@@ -42,7 +43,7 @@ ${OFFICE_HELP}
 
 Reads INKGENTIC_PEN, INKGENTIC_PURSE, INKGENTIC_KEY, INKGENTIC_QUANTUM and INKGENTIC_RPC from the environment or .env.`
 
-const OPTIONS = Object.fromEntries(['reason', 'private', 'key', 'slippage', 'coins', 'eth', 'name', 'per-buy', 'per-day', 'max-loss', 'days', 'port', 'host', 'url', 'text', 'max', 'out', 'brief', 'judge', 'file'].map((k) => [k, { type: 'string' }]).concat(['send', 'once', 'replace', 'practice'].map((k) => [k, { type: 'boolean' }])))
+const OPTIONS = Object.fromEntries(['reason', 'private', 'key', 'slippage', 'coins', 'eth', 'name', 'per-buy', 'per-day', 'max-loss', 'days', 'port', 'host', 'url', 'text', 'max', 'out', 'brief', 'judge', 'file', 'to'].map((k) => [k, { type: 'string' }]).concat(['send', 'once', 'replace', 'practice'].map((k) => [k, { type: 'boolean' }])))
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch (e) { throw new Plain(e.code === 'ENOENT' ? `There is no file ${file}.` : `${file} is not valid JSON: ${e.message}`) } }
 const money = (n) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
 
@@ -68,10 +69,18 @@ async function main() {
     for (const t of r.trades.slice(-15)) console.log(`${new Date(t.t * 1000).toISOString().slice(0, 16)}  ${t.side.padEnd(4)} ${t.coin}  ${t.eth.toFixed(5)} ETH  ${t.reason}`)
     return console.log(`\n${Math.round(r.hours / 24)} days, ${r.buys} buys, ${r.sales} sales (${r.salesWithProfit} with a profit)\nPlan:              ${money(r.resultPct)}   (${r.startEth} -> ${r.endEth.toFixed(5)} ETH)\nBuying and holding: ${money(r.holdPct)}\nWorst drop:        -${r.worstDropPct.toFixed(2)}%${Object.keys(r.refused).length ? `\nRefused by limits:  ${Object.entries(r.refused).map(([k, n]) => `${k} ${n}×`).join(', ')}` : ''}\n\nPast prices say little about later ones. The test decides once an hour and uses today's trading cost.`)
   }
+  if (cmd === 'compare' && a) {
+    const { racePlans } = await import('../shared/testplan.js'), { fetchCandles } = await import('../shared/hookit.js'), { reader } = await import('../shared/ink.js')
+    const r = await racePlans({ client: reader(env.INKGENTIC_RPC || undefined), coin: a, days: Number(o.days ?? 30), buyEth: Number(o.eth ?? 0.01), prices: fetchCandles, find: async (w) => (await pickCoins([w]))[0] })
+    const row = (name, x) => ({ '': name, all: money(x.resultPct), 'first half': money(x.firstHalfPct), 'second half': money(x.secondHalfPct), 'worst drop': x.worstDropPct === undefined ? '' : `-${x.worstDropPct.toFixed(1)}%`, trades: x.trades ?? '' })
+    console.log(`${r.coin}, ${r.days} days, ${r.buyEth} ETH per buy, a round trip costs ${r.roundTripCostPct.toFixed(1)}%`)
+    console.table([...r.rows.map((x) => row(x.name, x)), row('Buy at the start and hold', r.holding)])
+    return console.log(`${r.note}\n\nThe first one as a plan:\n${JSON.stringify(r.rows[0].plan)}`)
+  }
   if (cmd === 'watch') {
     const { watcher } = await import('./watch.mjs')
     if (existsSync((await import('./vault.mjs')).vaultPath()) && env.INKGENTIC_PASSPHRASE_FILE) await unlock()
-    const w = watcher([a, b, ...more].filter(Boolean).length ? [a, b, ...more].filter(Boolean) : [env.INKGENTIC_PEN ?? ''])
+    const w = watcher([a, b, ...more].filter(Boolean).length ? [a, b, ...more].filter(Boolean) : [env.INKGENTIC_PEN, env.INKGENTIC_PURSE].filter(Boolean))
     for (;;) { await w.look(); if (o.once) return; await new Promise((r) => setTimeout(r, 60_000)) }
   }
   if (cmd === 'coins') {
@@ -100,7 +109,7 @@ async function main() {
   }
   if (cmd === 'desk') { if (!o.practice) await unlock().catch((e) => { console.error(`${explain(e)} The desk opens without the agent's keys.`) }); return (await import('./desk.mjs')).openDesk({ port: Number(o.port ?? 4180) }) }
 
-  if (!/^practice/.test(env.INKGENTIC_PEN ?? '') && !['ink', 'report', 'agents', 'agent', 'jobs', 'job', 'purse', 'services', 'check-agent', 'check-proof'].includes(cmd)) await unlock()
+  if (!/^practice/.test(env.INKGENTIC_PEN ?? '') && !['ink', 'report', 'agents', 'agent', 'jobs', 'job', 'purse', 'services', 'check-agent', 'check-proof', 'read-invoice'].includes(cmd)) await unlock()
   if (cmd === 'card') {
     if (!env.INKGENTIC_KEY || !env.INKGENTIC_QUANTUM) throw new Plain('There are no agent keys here. Make them with new-key.')
     const k = env.INKGENTIC_KEY

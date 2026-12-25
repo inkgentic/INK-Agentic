@@ -44,6 +44,10 @@ const { job } = await demo.hire({ worker: account(2).address, amount: '2', brief
 await bob.deliver({ id: job, link: 'https://analyst.example/chart', send: true }); await demo.judge({ id: job, good: true, send: true })
 bob.note('Demo: opened for business'); const { number } = bob.note('Demo: HKT will have more trades tomorrow than today'); bob.note('Demo: a receipt nobody has to see'); await bob.seal({ send: true })
 const proof = `${common.INKGENTIC_HOME}/proof.json`; writeFileSync(proof, JSON.stringify(bob.prove(number)))
+const { makeInvoice, payInvoice } = await import('../agent/billing.mjs'), at = { site: `http://localhost:${process.env.PORT ?? '4173'}` }
+const first = await makeInvoice(bob, { amount: '1.5', text: 'Demo: chart pack, December', ...at }), paid = await payInvoice(demo, { invoice: first.link, send: true, ...at }), second = await makeInvoice(bob, { amount: '4', text: 'Demo: pool report for three coins', ...at })
+await f.giveUsdc(account(0).address, usdc(200)) // so that the demo wallet can pay it
+console.log(`An invoice that is paid: ${paid.receiptLink}\nOne to pay: ${second.link}`)
 console.log(`A proof to try on /proof: ${proof}`)
 console.log(`Demo purse ${ada.INKGENTIC_PURSE}`)
 console.log(`Demo pen ${pen}\nContract ${hub}\n\nThe demo agent’s card, to open another pen for it:\n${toCard(account(1).address, await ring.key())}\n\nTo trade as the demo agent, put this in .env (pretend money, public test key):\nINKGENTIC_RPC=${f.url}\nINKGENTIC_PEN=${pen}\nINKGENTIC_KEY=${key}\nINKGENTIC_QUANTUM=${quantum}\nINKGENTIC_STATE=${state}\nINKGENTIC_PURSE=${ada.INKGENTIC_PURSE}\n`)

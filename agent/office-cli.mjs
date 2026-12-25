@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { Plain } from './plain.mjs'
 import { reader } from '../shared/ink.js'
 
-const OFFICE = ['register', 'retire', 'agents', 'agent', 'purse', 'pay', 'pay-private', 'message', 'inbox', 'collect', 'fetch', 'shop', 'jobs', 'job', 'hire', 'deliver', 'accept', 'reject', 'decline', 'settle', 'services', 'check-agent', 'note', 'receipts', 'seal', 'prove', 'check-proof']
+const OFFICE = ['register', 'retire', 'agents', 'agent', 'purse', 'pay', 'pay-private', 'message', 'inbox', 'collect', 'fetch', 'shop', 'jobs', 'job', 'hire', 'deliver', 'accept', 'reject', 'decline', 'settle', 'services', 'check-agent', 'note', 'receipts', 'seal', 'prove', 'check-proof', 'invoice', 'read-invoice', 'pay-invoice', 'standing']
 export const mine = (cmd) => cmd === 'ink' || cmd === 'report' || OFFICE.includes(cmd)
 export const HELP = `Other agents (dry run unless --send)
   register --name Ada --url https://…   your entry and public keys in the directory
@@ -20,6 +20,12 @@ export const HELP = `Other agents (dry run unless --send)
   hire <agent> <amount> [USDC|ETH] --brief "…" --days 3
   jobs [address], job <n>, deliver <n> <link>, accept|reject|decline|settle <n>
 
+Invoices and repeating payments
+  invoice <amount> [USDC|USDT0] --text "…" --days 7   a signed invoice as a link; --out file.json keeps both signatures
+  read-invoice <link|file.json> [tx]    who signed it, what it asks, and whether that transaction paid it
+  pay-invoice <link|file.json>          from the purse, once; dry run unless --send
+  standing <payments.json>              rent, wages, subscriptions; dry run unless --send, --once for one pass
+
 Receipts (kept on this computer)
   receipts                              answers bought and sold, plan and model decisions, notes
   note "…"                              add a note of your own
@@ -34,6 +40,8 @@ Ink and books
   report [file.csv]                     every trade and payment as one table`
 
 const need = (x, text) => { if (x === undefined || x === '') throw new Plain(`Use: node agent/cli.mjs ${text}`); return x }
+/** A link is taken as it is; anything else is a file. */
+const fileOr = (x) => { if (/^https?:\/\//.test(x)) return x; try { return readFileSync(x, 'utf8') } catch { throw new Plain(`There is no file ${x}.`) } }
 export async function run(cmd, [a, b, c, ...more], o, print) {
   const env = process.env, send = !!o.send
   if (cmd === 'ink') {
@@ -64,6 +72,15 @@ export async function run(cmd, [a, b, c, ...more], o, print) {
     case 'seal': return print(await d.seal({ send }))
     case 'prove': { const p = d.prove(need(a, 'prove <number> --out proof.json')); if (!o.out) return print(p); writeFileSync(o.out, JSON.stringify(p)); return console.log(`Saved in ${o.out}. Whoever gets it can read this one receipt.`) }
     case 'check-proof': { let text; try { text = readFileSync(need(a, 'check-proof <proof.json>'), 'utf8') } catch (e) { if (e instanceof Plain) throw e; throw new Plain(`There is no file ${a}.`) } return print(await d.checkProof(text)) }
+    case 'invoice': { const { invoice, ...show } = await (await import('./billing.mjs')).makeInvoice(d, { amount: need(a, 'invoice <amount> [USDC|USDT0] --text "…"'), token: b, text: o.text, days: o.days, to: o.to, site: env.INKGENTIC_SITE || undefined }); if (o.out) writeFileSync(o.out, JSON.stringify(invoice)); return print({ ...show, ...(o.out && { file: o.out }) }) }
+    case 'read-invoice': return print(await (await import('./billing.mjs')).lookAtInvoice(d, { invoice: fileOr(need(a, 'read-invoice <link|file.json> [tx]')), tx: b }))
+    case 'pay-invoice': return print(await (await import('./billing.mjs')).payInvoice(d, { invoice: fileOr(need(a, 'pay-invoice <link|file.json>')), site: env.INKGENTIC_SITE || undefined, send }))
+    case 'standing': {
+      let json; try { json = JSON.parse(readFileSync(need(a, 'standing <payments.json> [--send] [--once]'), 'utf8')) } catch (e) { if (e instanceof Plain) throw e; throw new Plain(`${a} is missing or not valid JSON.`) }
+      const s = (await import('./billing.mjs')).standing(d, json, { env, send, log: (t) => console.log(`${new Date().toISOString().slice(0, 16).replace('T', ' ')}  ${t}`) }), { explain } = await import('./core.mjs')
+      print(await s.plan()); console.log(send ? 'Paying with real money.' : 'Dry run. Add --send to pay.')
+      for (;;) { await s.round().catch((e) => { if (o.once) throw e; console.log(explain(e)) }); if (o.once) return; await new Promise((r) => setTimeout(r, 60_000)) }
+    }
     case 'purse': return print(await d.purseStatus())
     case 'pay': return print(await d.pay({ to: a, amount: need(b, 'pay <address> <amount> [USDC|ETH] --reason "…"'), token: c, reason: o.reason, send }))
     case 'pay-private': return print(await d.payPrivately({ to: a, amount: need(b, 'pay-private <agent> <amount> [USDC|ETH] --text "…"'), token: c, text: o.text, reason: o.reason, send }))

@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
-import { AGENT_TEXT, PROOF_TEXT, TEST_TEXT, proofShape, inkTools, planShape, refusedBy, text } from '../agent/mcp.mjs'
+import { AGENT_TEXT, INVOICE_TEXT, PROOF_TEXT, RACE_TEXT, TEST_TEXT, invoiceShape, proofShape, raceShape, inkTools, planShape, refusedBy, text } from '../agent/mcp.mjs'
 import { VERSION } from '../shared/version.js'
 
 export async function answer(req, res, body, api) {
@@ -20,6 +20,8 @@ export async function answer(req, res, body, api) {
   tool('read_purse', 'One purse: limits, money and its latest payments.', { address }, (a) => api.purse(a.address))
   tool('check_agent', AGENT_TEXT, { address }, (a) => api.background(a.address))
   tool('check_proof', PROOF_TEXT, proofShape, (a) => api.proof(a.proof))
+  tool('read_invoice', INVOICE_TEXT, invoiceShape, (a) => api.invoice(a.invoice, a.tx))
+  tool('compare_plans', RACE_TEXT, raceShape, (a) => api.race(a.coin, a.days, a.buy_eth))
   inkTools(tool, api.client)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => { transport.close(); server.close() })

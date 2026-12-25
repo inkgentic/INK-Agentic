@@ -198,7 +198,7 @@ export function office(env = process.env) {
   }
 
   return {
-    client, account, purse, keyring, needs, write, fromPurse, because, me, keep,
+    client, account, purse, keyring, sender: () => (keyring ? mine() : null), needs, write, fromPurse, because, me, keep,
     note: (text) => book().note(text), receipts: (take) => book().list(take), seal: (o) => book().seal(o), prove: (n) => book().prove(n),
     checkProof: (json) => checkProof(client, json).catch((e) => { throw new Plain(e.message) }), checkAgent: async (which) => background(client, await who(which)),
     directory, register, retire, findAgent: async (which) => { await needs('directory'); const e = await readEntry(client, await who(which)); if (!e) return null; const { keys, ...show } = e; return show },
