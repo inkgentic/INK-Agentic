@@ -58,7 +58,8 @@ export async function openDesk({ port = 4180, env = process.env, log = console.l
       if (!d.waiting.some((w) => w.side === t.side && w.coin === t.coin)) d.waiting.push({ id: randomBytes(8).toString('hex'), at: Date.now(), pen: me.pen, ...t })
       return false
     }
-    const { round } = runner(agent, plan, { mode, propose, approve, log: (t) => { if (!me.over) note(t) } })
+    const record = env.INKGENTIC_KEY && !agent.practice ? (await import('./office.mjs')).office(env).keep : undefined
+    const { round } = runner(agent, plan, { mode, propose, approve, record, log: (t) => { if (!me.over) note(t) } })
     d.running = me
     note(`Started: ${{ rehearse: 'dry run, nothing is traded', ask: 'asks you before each trade', send: 'trades by itself' }[mode]}`)
     const loop = async () => {

@@ -3,7 +3,7 @@
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { getAddress, isAddress, parseAbi, toHex } from 'viem'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { MONEY, readMoney, showMoney } from '../shared/agents.js'
 import { ink } from '../shared/ink.js'
 import { office } from './office.mjs'
@@ -17,9 +17,10 @@ const authorizationAbi = parseAbi(['function transferWithAuthorization(address f
 const TYPES = { TransferWithAuthorization: [['from', 'address'], ['to', 'address'], ['value', 'uint256'], ['validAfter', 'uint256'], ['validBefore', 'uint256'], ['nonce', 'bytes32']].map(([name, type]) => ({ name, type })) }
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase()
 
-async function bodyOf(r) {
+const hash = (x) => createHash('sha256').update(x).digest('hex')
+export async function bodyOf(r, most = MOST) {
   const parts = []; let size = 0
-  for await (const p of r.body ?? []) { size += p.length; if (size > MOST) throw new Plain('The answer is larger than 1 MB.'); parts.push(p) }
+  for await (const p of r.body ?? []) { size += p.length; if (size > most) throw new Plain(`The answer is larger than ${most / 1000} KB.`); parts.push(p) }
   return Buffer.concat(parts).toString('utf8')
 }
 
@@ -49,6 +50,7 @@ export async function buy(url, { max = '0.05', reason, send = false, local = fal
   const second = await ask({ 'payment-signature': pack({ x402Version: 2, resource: wants.resource, accepted: offer, payload: { signature, authorization: { from, to, value: `${value}`, validAfter: `${validAfter}`, validBefore: `${validBefore}`, nonce } } }) })
   const receipt = unpack(second.headers.get('payment-response')), body = await bodyOf(second)
   if (!second.ok) throw new Plain(`${u.host} answered ${second.status} after we allowed the payment${receipt?.errorReason ? ` (${String(receipt.errorReason).slice(0, 100)})` : ''}. It can still collect ${price} until ${new Date(Number(validBefore) * 1000).toISOString()}.`)
+  desk.keep?.('bought an answer', { url, price, to: payTo, paidFrom: bill.paidFrom, tx: receipt?.transaction ?? null, answerSha256: hash(body) })
   return { ...bill, paid: price, sent: true, authorizedIn: authorized?.tx ?? null, tx: receipt?.transaction ?? null, status: second.status, body }
 }
 
@@ -74,6 +76,7 @@ export function seller({ desk, payTo }) {
       const made = await make() // before collecting, so that a broken shop charges nothing
       let paid
       try { paid = await desk.write(request, true) } catch (e) { return refuse(item, url, `settlement_failed: ${explain(e)}`.slice(0, 200), a.from) }
+      desk.keep?.('sold an answer', { url, price: showMoney(BigInt(a.value), USDC.address), from: a.from, tx: paid.tx, answerSha256: hash(made.body) })
       return { status: 200, headers: { 'content-type': made.type, 'payment-response': pack({ success: true, transaction: paid.tx, network: NETWORK, payer: a.from }) }, body: made.body, paid: { from: a.from, amount: showMoney(BigInt(a.value), USDC.address), tx: paid.tx } }
     } finally { open.delete(id) }
   }

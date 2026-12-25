@@ -76,7 +76,6 @@ export async function rpcCache({ fresh = false, name = 'fork', snapshot = false 
     url: `http://127.0.0.1:${server.address().port}`, block: saved.block,
     /** Makes these answers the snapshot in the repository. */
     keep() { writeFileSync(SNAPSHOT, gzipSync(JSON.stringify(saved), { level: 9 })) },
-    async time() { const j = await one({ id: 1, method: 'eth_getBlockByNumber', params: [`0x${saved.block.toString(16)}`, false] }); return Number(j.result.timestamp) },
     get fetched() { return fetched }, get slowest() { return slowest },
     close() { clearInterval(autosave); save(); server.close(); server.closeAllConnections() },
   }

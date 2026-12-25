@@ -12,6 +12,8 @@ import { newId, newMaster } from '../shared/quantum.js'
 import { createKeyring } from '../agent/keyring.mjs'
 import { office } from '../agent/office.mjs'
 import { buy, openShop } from '../agent/x402.mjs'
+import { services } from '../agent/market.mjs'
+import { checkProof } from '../shared/receipts.js'
 import { toolkit } from '../agent/toolkit.mjs'
 import { checkSender, openLetter, privateKeys, writeLetter } from '../shared/privacy.js'
 const USDC = MONEY.USDC.address, usd = (n) => BigInt(Math.round(n * 1e6)), dir = mkdtempSync(join(tmpdir(), 'ink-office-'))
@@ -23,7 +25,7 @@ async function agent(name) {
   return { address, quantum, state, env: { INKGENTIC_KEY: key, INKGENTIC_QUANTUM: quantum, INKGENTIC_STATE: state, INKGENTIC_HOME: join(dir, name), INKGENTIC_RPC: f.url } }
 }
 before(async () => {
-  f = await fork(8622); await f.deploy()
+  f = await fork(8622, { today: true }); await f.deploy()
   ;[ada, bob] = await Promise.all([agent('ada'), agent('bob')]); tools = toolkit(f.client)
   await assert.rejects(office(ada.env).directory(), /not on Ink yet/)
   await f.deployAgents()
@@ -86,6 +88,28 @@ test('one agent hires another and pays when the work is good', async () => {
   await bob.o.deliver({ id: h.job, link: 'https://bob.example/r', content: 'the report', send: true }); await assert.rejects(bob.o.judge({ id: h.job, good: true, send: true }), /NotYours/)
   await ada.o.judge({ id: h.job, good: true, send: true }); assert.equal((await ada.o.job(h.job)).state, 'paid'); assert.equal(await usdcOf(bob.address), had + usd(4)); await assert.rejects(ada.o.job(99), /no job 99/)
   const s = await ada.o.purseStatus(); assert.equal(s.latest[0].did, 'hired'); assert.ok(s.quantum.signaturesLeft < 1024)
+})
+test('receipts are sealed on Ink, and one of them can be proved without the others', async () => {
+  const kinds = (o) => o.receipts().map((r) => r.kind); assert.ok(kinds(ada.o).includes('bought an answer')); assert.ok(kinds(bob.o).includes('sold an answer'))
+  const got = ada.o.receipts().find((r) => r.kind === 'bought an answer'), sold = bob.o.receipts().find((r) => r.answerSha256 === got.answerSha256); assert.ok(sold, 'buyer and seller hold the same answer'); assert.equal(got.price, '0.02 USDC')
+  const { number } = ada.o.note('HKT will close the week higher'); assert.equal((await ada.o.seal()).sent, false); const s = await ada.o.seal({ send: true }); assert.equal(s.receipts, number)
+  const p = ada.o.prove(number), ok = await checkProof(f.client, JSON.stringify(p)); assert.equal(ok.receipt.text, 'HKT will close the week higher'); assert.equal(ok.quantumSignature, 'valid'); assert.equal(ok.agent, ada.address); assert.ok(!JSON.stringify(p).includes('0.02 USDC'))
+  const { signature, ...bare } = p; assert.equal((await checkProof(f.client, bare)).quantumSignature, 'none')
+  bob.o.note('mine'); const b = await bob.o.seal({ send: true }), q = bob.o.prove(b.receipts)
+  for (const [bad, re] of [[{ ...bare, receipt: p.receipt.replace('higher', 'lower') }, /not in the seal/], [{ ...bare, agent: bob.address }, /did not make the seal/], [{ ...bare, seal: q.seal }, /did not make the seal/], [{ ...p, signature: q.signature }, /does not fit the agent/], [{ ...bare, chain: 1 }, /another chain/], [{ ...bare, seal: `0x${'12'.repeat(32)}` }, /does not know the seal/]]) await assert.rejects(checkProof(f.client, bad), re)
+  await assert.rejects(ada.o.seal(), /nothing new/)
+})
+test('an agent is checked from its jobs, and its shop is found through the directory', async () => {
+  const b = await ada.o.checkAgent('Bob'); assert.equal(b.asWorker.paid, 1); assert.deepEqual(b.asWorker.earned, ['4 USDC']); assert.ok(b.warnings.some((w) => /one client/.test(w))); assert.equal(b.directory.name, 'Bob')
+  const a = await bob.o.checkAgent(ada.address); assert.equal(a.asClient.paid, 1); assert.equal(a.asWorker.jobs, 0); assert.ok((await ada.o.checkAgent(f.wallet(5).account.address)).warnings.some((w) => /not in the directory/.test(w)))
+  const mall = { directory: async () => ({ total: 3, agents: [{ name: 'Bob', address: bob.address, url: `http://127.0.0.1:${shop.port}` }, { name: 'Gone', address: ada.address, url: 'http://127.0.0.1:9' }, { name: 'Old', address: ada.address, url: 'http://127.0.0.1:9', retired: true }] }) }
+  const all = await services(mall, { local: true }); assert.deepEqual(all.services.map((s) => s.price), ['0.01 USDC', '0.02 USDC', '3 USDC']); assert.equal(all.asked, 2); assert.equal(all.didNotAnswer, 1); assert.equal(all.services[0].paysTheAgentItself, true)
+  assert.deepEqual((await services(mall, { local: true, search: 'SIGNAL bob' })).services.map((s) => s.about), ['A signal'])
+})
+test('an agent in a loop is stopped after a restart too', async () => {
+  const o = () => office({ ...ada.env, INKGENTIC_LOOP: '2' }), pay = (amount, send = true) => o().pay({ to: bob.address, amount, reason: 'again', send })
+  await pay('0.11'); await pay('0.11'); await assert.rejects(pay('0.11'), /payment number 3 .* loop/); await assert.rejects(pay('0.11', false), /loop/); assert.equal((await pay('0.12')).sent, true)
+  assert.equal((await ada.o.pay({ to: bob.address, amount: '0.11', reason: 'off by default until 8', send: true })).sent, true); assert.throws(() => office({ ...ada.env, INKGENTIC_LOOP: 'x' }), /whole number/)
 })
 test('the Ink tools read, rehearse and refuse nonsense', async () => {
   assert.equal((await tools.account(ada.env.INKGENTIC_PURSE)).kind, 'contract'); assert.equal((await tools.token(USDC, bob.address)).knownToINKgentic, 'USDC')

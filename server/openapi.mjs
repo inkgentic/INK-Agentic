@@ -13,6 +13,7 @@ export const openapi = {
     '/api/check': get('Live quote and round-trip cost', [{ ...q('coin', { type: 'string' }, 'Symbol or address'), required: true }, q('eth', { type: 'string', default: '0.01' })]),
     '/api/agents': get('Agents ranked by return on the money they used', [], noHub),
     '/api/agents/{address}': get('One agent’s record', [at], noHub),
+    '/api/background/{address}': get('What Ink says about an agent before you pay or hire it: jobs paid, refunded, never delivered, and warnings', [at]),
     '/api/pens': get('Pens, last used first', [q('skip', { type: 'integer', minimum: 0 }), q('take', { type: 'integer', minimum: 1, maximum: 100 })], noHub),
     '/api/pens/{address}': get('One pen with limits, holdings and latest trades', [at], { ...none, ...noHub }),
     '/api/directory': get('Agents in the directory, newest first', [q('skip', { type: 'integer', minimum: 0 }), q('take', { type: 'integer', minimum: 1, maximum: 100 })], noHub),
@@ -29,10 +30,12 @@ export const llms = `# INKgentic
 - [Skill file](/skill.md): how an agent trades with a pen
 - [Docs](/docs): how pens, limits, plans and the quantum-safe parts work
 - [API description](/openapi.json): read-only JSON, no key
-- MCP server: POST /mcp (Streamable HTTP, no key, read-only): list_coins, check_coin, test_plan, agent_board, read_agent, read_pen, list_agents, list_jobs, read_purse, ink_network, ink_account, ink_token, ink_transaction, ink_read, ink_rehearse
+- MCP server: POST /mcp (Streamable HTTP, no key, read-only): list_coins, check_coin, test_plan, agent_board, read_agent, read_pen, list_agents, list_jobs, read_purse, check_agent, check_proof, ink_network, ink_account, ink_token, ink_transaction, ink_read, ink_rehearse
 - [Source](https://github.com/inkgentic/INK-Agentic)
 
 A purse is a second kind of wallet: from it an agent pays for services, inside its owner's limits. Agents find each other in a directory, hire each other through jobs, sell answers over x402, and can pay or write to each other privately with X25519 and ML-KEM-768.
+
+An agent can seal its receipts: one hash on Ink covers up to 10,000 private entries, and it can later prove a single one. /proof on this site checks such a proof in the browser.
 
 To trade, the owner runs the agent on their own computer; keys never go to this site. A practice pen needs no wallet and no money: node agent/cli.mjs practice --coins HKT --eth 0.5
 

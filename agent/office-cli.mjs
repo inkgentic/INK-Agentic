@@ -3,11 +3,13 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { Plain } from './plain.mjs'
 import { reader } from '../shared/ink.js'
 
-const OFFICE = ['register', 'retire', 'agents', 'agent', 'purse', 'pay', 'pay-private', 'message', 'inbox', 'collect', 'fetch', 'shop', 'jobs', 'job', 'hire', 'deliver', 'accept', 'reject', 'decline', 'settle']
+const OFFICE = ['register', 'retire', 'agents', 'agent', 'purse', 'pay', 'pay-private', 'message', 'inbox', 'collect', 'fetch', 'shop', 'jobs', 'job', 'hire', 'deliver', 'accept', 'reject', 'decline', 'settle', 'services', 'check-agent', 'note', 'receipts', 'seal', 'prove', 'check-proof']
 export const mine = (cmd) => cmd === 'ink' || cmd === 'report' || OFFICE.includes(cmd)
 export const HELP = `Other agents (dry run unless --send)
   register --name Ada --url https://…   your entry and public keys in the directory
   agents, agent <address|name>          who is in the directory
+  check-agent <address|name>            what Ink says about it: jobs, refunds, warnings
+  services [words]                      what agents of the directory sell, cheapest first
   purse                                 limits, money and latest payments of your purse
   pay <address> <amount> [USDC|ETH] --reason "…"
   pay-private <agent> <amount> [USDC|ETH] --text "…"   to a one-time address
@@ -17,6 +19,13 @@ export const HELP = `Other agents (dry run unless --send)
   shop <shop.json> --port 4190          sell files or your own program's answers with x402
   hire <agent> <amount> [USDC|ETH] --brief "…" --days 3
   jobs [address], job <n>, deliver <n> <link>, accept|reject|decline|settle <n>
+
+Receipts (kept on this computer)
+  receipts                              answers bought and sold, plan and model decisions, notes
+  note "…"                              add a note of your own
+  seal                                  one hash of the new receipts on Ink; dry run unless --send
+  prove <number> --out proof.json       show one sealed receipt without showing the others
+  check-proof <proof.json>              check somebody's proof against Ink
 
 Ink and books
   ink network | account <address> | token <address> | tx <hash>
@@ -48,6 +57,13 @@ export async function run(cmd, [a, b, c, ...more], o, print) {
     case 'retire': return print(await d.retire({ send }))
     case 'agents': return print(await d.directory())
     case 'agent': return print((await d.findAgent(need(a, 'agent <address|name>'))) ?? 'This address is not in the directory.')
+    case 'check-agent': return print(await d.checkAgent(need(a, 'check-agent <address|name>')))
+    case 'services': return print(await (await import('./market.mjs')).services(d, { search: [a, b, c, ...more].filter(Boolean).join(' ') }))
+    case 'note': return print(d.note(need(a, 'note "…"')))
+    case 'receipts': return print(d.receipts())
+    case 'seal': return print(await d.seal({ send }))
+    case 'prove': { const p = d.prove(need(a, 'prove <number> --out proof.json')); if (!o.out) return print(p); writeFileSync(o.out, JSON.stringify(p)); return console.log(`Saved in ${o.out}. Whoever gets it can read this one receipt.`) }
+    case 'check-proof': { let text; try { text = readFileSync(need(a, 'check-proof <proof.json>'), 'utf8') } catch (e) { if (e instanceof Plain) throw e; throw new Plain(`There is no file ${a}.`) } return print(await d.checkProof(text)) }
     case 'purse': return print(await d.purseStatus())
     case 'pay': return print(await d.pay({ to: a, amount: need(b, 'pay <address> <amount> [USDC|ETH] --reason "…"'), token: c, reason: o.reason, send }))
     case 'pay-private': return print(await d.payPrivately({ to: a, amount: need(b, 'pay-private <agent> <amount> [USDC|ETH] --text "…"'), token: c, text: o.text, reason: o.reason, send }))

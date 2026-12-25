@@ -9,7 +9,7 @@ const between = (x, lo, hi, what) => { if (typeof x !== 'number' || !(x >= lo &&
 const amount = (x, what) => { if (!/^\d*\.?\d{1,18}$/.test(String(x)) || !(Number(x) > 0)) fail(`${what} must be an amount of ETH above 0, such as 0.002.`); return String(x) }
 const only = (o, keys, what) => { if (!o || typeof o !== 'object' || Array.isArray(o)) fail(`${what} is not filled in correctly.`); for (const k of Object.keys(o)) if (!keys.includes(k)) fail(`${what}: "${k}" is not something a plan knows.`) }
 
-const ENTRIES = ['every', 'trend', 'grid', 'dip']
+const ENTRIES = ['every', 'trend', 'grid', 'dip', 'limitEth']
 /** Checks a plan and fills in what may be left out. A word it does not know is an error, not ignored. */
 export function readPlan(json) {
   only(json, ['coins', 'target', 'copy', 'ai', 'maxBuysPerDay', 'maxSharePct', 'pauseAfterLosses'], 'The plan')
@@ -25,13 +25,15 @@ export function readPlan(json) {
     if (!Array.isArray(json.coins) || !json.coins.length) fail('A plan needs a "coins" list.')
     plan.rules = json.coins.map((c) => {
       if (!c?.coin) fail('Every entry needs a "coin".')
-      only(c, ['coin', 'buyEth', ...ENTRIES, 'takeProfitPct', 'stopLossPct', 'trailingStopPct', 'slippagePct'], c.coin)
+      only(c, ['coin', 'buyEth', ...ENTRIES, 'takeProfitPct', 'stopLossPct', 'trailingStopPct', 'slippagePct', 'maxTotalEth'], c.coin)
       const used = ENTRIES.filter((k) => c[k] !== undefined)
       if (used.length > 1) fail(`${c.coin}: choose one way to buy, not ${used.join(' and ')}.`)
       if (used.length && c.buyEth === undefined) fail(`${c.coin}: "buyEth" says how much one buy spends.`)
-      if (c.buyEth !== undefined && !used.length) fail(`${c.coin}: say when to buy, with "every", "trend", "grid" or "dip".`)
+      if (c.buyEth !== undefined && !used.length) fail(`${c.coin}: say when to buy, with "every", "trend", "grid", "dip" or "limitEth".`)
       const r = { ...c, entry: used[0] ?? null }
       if (c.buyEth !== undefined) r.buyEth = amount(c.buyEth, `${c.coin}: buyEth`)
+      if (c.limitEth !== undefined) { if (!/^\d*\.?\d{1,30}$/.test(String(c.limitEth)) || !(Number(c.limitEth) > 0)) fail(`${c.coin}: limitEth is the price of one coin in ETH, written out, such as "0.0000012".`); r.limitEth = String(c.limitEth) }
+      if (c.maxTotalEth !== undefined) { if (!used.length) fail(`${c.coin}: maxTotalEth belongs to a rule that buys.`); r.maxTotalEth = amount(c.maxTotalEth, `${c.coin}: maxTotalEth`); if (Number(r.maxTotalEth) < Number(r.buyEth)) fail(`${c.coin}: maxTotalEth is smaller than one buy.`) }
       if (c.every !== undefined) r.seconds = span(c.every, c.coin)
       if (c.trend) { only(c.trend, ['fast', 'slow'], `${c.coin}: trend`); between(c.trend.fast, 1, 499, `${c.coin}: trend.fast`); between(c.trend.slow, 2, 500, `${c.coin}: trend.slow`); if (c.trend.fast >= c.trend.slow) fail(`${c.coin}: trend.fast must be shorter than trend.slow.`) }
       if (c.grid) { only(c.grid, ['stepPct', 'levels'], `${c.coin}: grid`); between(c.grid.stepPct, 0.5, 90, `${c.coin}: grid.stepPct`); between(c.grid.levels, 1, 50, `${c.coin}: grid.levels`) }
@@ -69,14 +71,21 @@ export function readPlan(json) {
 
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length
 const round = (x, d = 2) => Number(x.toFixed(d))
-export const needsPrices = (rule) => !!(rule.trend || rule.grid || rule.dip || rule.trailingStopPct)
+export const needsPrices = (rule) => !!(rule.trend || rule.grid || rule.dip || rule.limitEth || rule.trailingStopPct)
 
 /**
  * What should happen for one coin now? Exits come before buys.
  * held, cost, worth: the position. price: per coin, in ETH. closes: finished hours, oldest first.
+ * spentEth: all buys of this coin so far, sales not taken off.
  * lots, lastBuyAt, lastTradeAt, lastTradePrice: see `position`. peak: highest price since the position opened.
  */
 export function decide(rule, v) {
+  const todo = wish(rule, v)
+  return todo?.side === 'buy' && spentUp(rule, v.spentEth ?? 0) ? null : todo
+}
+/** Has the rule bought for all it may ever spend? */
+export const spentUp = (rule, spentEth) => !!rule.maxTotalEth && spentEth + Number(rule.buyEth) > Number(rule.maxTotalEth) * (1 + 1e-9)
+function wish(rule, v) {
   const held = Number(v.held), cost = Number(v.cost), worth = v.worth === null || v.worth === undefined ? null : Number(v.worth)
   const sell = (share, reason) => ({ side: 'sell', amount: share, reason }), buy = (reason) => ({ side: 'buy', amount: rule.buyEth, reason })
   if (held > 0 && cost > 0 && worth !== null) {
@@ -102,6 +111,7 @@ export function decide(rule, v) {
     const down = round((1 - v.price / Math.max(...v.closes.slice(-rule.dip.hours))) * 100)
     if (down >= rule.dip.pct) return buy(`Dip: ${down}% under the highest close of ${rule.dip.hours}h, trigger ${rule.dip.pct}%`)
   }
+  if (rule.entry === 'limitEth' && held === 0 && v.price > 0 && v.price <= Number(rule.limitEth) && sinceTrade >= HOUR) return buy(`Price limit: at or under ${rule.limitEth} ETH`)
   if (rule.entry === 'grid' && v.price > 0) {
     const step = rule.grid.stepPct / 100, last = v.lastTradePrice, lots = v.lots ?? 0
     if (!last) return buy('Grid: first step')
@@ -234,7 +244,7 @@ export function backtest(plan, series, { eth: startEth = 0.1, costPct = {}, limi
       const p = position(b.lines), price = b.closes[i], from = Math.max(0, i - 500)
       const closes = needsPrices(rule) ? b.closes.slice(from, i + 1) : []
       const top = p.openedAt === null ? 0 : Math.max(price, ...b.candles.slice(from, i + 1).filter((c) => c.t >= p.openedAt).map((c) => c.c))
-      const todo = decide(rule, { held: b.held, cost: b.cost, worth: b.held * price * (1 - feeOf(n)), now: t + HOUR, price, closes, peak: top, ...p })
+      const todo = decide(rule, { held: b.held, cost: b.cost, worth: b.held * price * (1 - feeOf(n)), now: t + HOUR, price, closes, peak: top, spentEth: b.lines.reduce((s, l) => s + (l.kind === 0 ? l.ethAmount : 0), 0), ...p })
       if (todo) run(n, todo, open, t + HOUR)
     }
   }

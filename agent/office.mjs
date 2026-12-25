@@ -8,12 +8,17 @@ import { AGENTS, MONEY, anAddress, balanceOf, directoryAbi, jobsAbi, letterboxAb
 import { RPC, deadline, ink, reader, roomy } from '../shared/ink.js'
 import { hasKey } from '../shared/quantum.js'
 import { MAX_TEXT, checkSender, openLetter, privateKeys, writeLetter } from '../shared/privacy.js'
+import { background } from '../shared/background.js'
+import { checkProof } from '../shared/receipts.js'
 import { createKeyring } from './keyring.mjs'
 import { Plain, home, writeWhole } from './plain.mjs'
+import { receiptBook } from './receipts.mjs'
 
 const NAMES = { directory: 'directory', letterbox: 'letterbox', jobs: 'jobs contract', purses: 'purses contract' }
 const FEE_ORACLE = '0x420000000000000000000000000000000000000F'
 const GAS_MONEY = 30_000_000_000_000n // 0.00003 ETH, at today's prices enough for many transfers on Ink
+
+const KIND_OF = { pay: 0, authorize: 1, payHidden: 2, hire: 3 }, LOOP_SECONDS = 600
 
 export function office(env = process.env) {
   const rpc = env.INKGENTIC_RPC || RPC, client = reader(rpc)
@@ -42,11 +47,24 @@ export function office(env = process.env) {
     if (receipt.status !== 'success') throw new Plain(`Ink refused the transaction: ${hash}`)
     return { sent: true, tx: hash }
   }
+  /** An agent stuck in a loop pays for the same thing again and again. The purse's own lines show it, so a restart does not hide it. */
+  const loop = env.INKGENTIC_LOOP === undefined || env.INKGENTIC_LOOP === '' ? 8 : Number(env.INKGENTIC_LOOP)
+  if (!Number.isInteger(loop) || loop < 0 || loop > 50) throw new Plain('INKGENTIC_LOOP is a whole number from 0 (off) to 50.')
+  async function notLooping(address, functionName, args) {
+    const kind = KIND_OF[functionName]
+    if (!loop || kind === undefined) return
+    const [token, to, amount] = kind === 3 ? [args[2], args[0], args[3]] : args
+    const [{ lines }, { timestamp }] = await Promise.all([readPurse(client, address, 50), client.getBlock()])
+    // a one-time address is new each time, so for hidden payments only the amount can repeat
+    const same = lines.filter((l) => Number(l.kind) === kind && l.token.toLowerCase() === token.toLowerCase() && l.amount === amount && (kind === 2 || l.to.toLowerCase() === to.toLowerCase()) && Number(timestamp) - Number(l.at) < LOOP_SECONDS)
+    if (same.length >= loop) throw new Plain(`Stopped: this would be payment number ${same.length + 1} of ${showMoney(amount, token)} ${kind === 2 ? 'in secret' : `to ${to}`} within 10 minutes. It looks like a loop. Ask your owner; only they should change INKGENTIC_LOOP.`)
+  }
   /** One of the purse's agent functions, with the quantum signature if the purse asks for it. */
   async function fromPurse(functionName, args, send) {
     const address = myPurse(), signer = me(), { snap } = await readPurse(client, address, 0)
     const request = { address, abi: purseAbi, functionName, args }, locked = hasKey({ root: snap.keyRoot })
     if (snap.agent !== signer.address) throw new Plain('This key is not the agent of this purse.')
+    await notLooping(address, functionName, args)
     if (!locked) return write(request, send)
     if (!keyring?.fits({ id: snap.keyId })) throw new Plain('This purse wants a quantum signature from another key than yours. Ask the owner to set your card.')
     await client.simulateContract({ account: signer, ...request, stateOverride: withoutPurseKey(address) })
@@ -63,6 +81,14 @@ export function office(env = process.env) {
     if (hits.length === 1 && total <= 200) return hits[0].address
     throw new Plain(hits.length ? `Names are not unique, so use the address: ${hits.map((h) => h.address).join(', ')}` : `No agent called ${which} is in the directory. Use an address.`)
   }
+
+  // ───────── receipts ─────────
+  const book = () => receiptBook({ env, agent: me().address, chain: ink.id, sender: () => (keyring ? mine() : null), sealer: async (data, send) => {
+    const signer = me(), call = { to: signer.address, value: 0n, data }, gas = await client.estimateGas({ account: signer, ...call })
+    return send ? settled(await walletOf(signer).sendTransaction({ ...call, gas: roomy(gas) })) : { sent: false, note: 'Dry run. Ink would accept this now.' }
+  } })
+  /** Bookkeeping must never lose a paid answer or stop a trade, so a full disk is only reported. */
+  const keep = (kind, data) => { try { book().add(kind, data) } catch (e) { console.error(`This receipt was not saved: ${e.message}`) } }
 
   // ───────── directory ─────────
   const directory = async (take = 50) => { await needs('directory'); return readDirectory(client, 0, take) }
@@ -172,7 +198,9 @@ export function office(env = process.env) {
   }
 
   return {
-    client, account, purse, keyring, needs, write, fromPurse, because, me,
+    client, account, purse, keyring, needs, write, fromPurse, because, me, keep,
+    note: (text) => book().note(text), receipts: (take) => book().list(take), seal: (o) => book().seal(o), prove: (n) => book().prove(n),
+    checkProof: (json) => checkProof(client, json).catch((e) => { throw new Plain(e.message) }), checkAgent: async (which) => background(client, await who(which)),
     directory, register, retire, findAgent: async (which) => { await needs('directory'); const e = await readEntry(client, await who(which)); if (!e) return null; const { keys, ...show } = e; return show },
     purseStatus: async (take = 20) => (await readPurse(client, myPurse(), take)).show, pay, payPrivately, message, inbox, collect,
     jobs, job: async (id) => showJob(id, await readJob(id)), hire, judge,

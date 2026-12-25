@@ -100,7 +100,7 @@ async function main() {
   }
   if (cmd === 'desk') { if (!o.practice) await unlock().catch((e) => { console.error(`${explain(e)} The desk opens without the agent's keys.`) }); return (await import('./desk.mjs')).openDesk({ port: Number(o.port ?? 4180) }) }
 
-  if (!/^practice/.test(env.INKGENTIC_PEN ?? '') && !['ink', 'report', 'agents', 'agent', 'jobs', 'job', 'purse'].includes(cmd)) await unlock()
+  if (!/^practice/.test(env.INKGENTIC_PEN ?? '') && !['ink', 'report', 'agents', 'agent', 'jobs', 'job', 'purse', 'services', 'check-agent', 'check-proof'].includes(cmd)) await unlock()
   if (cmd === 'card') {
     if (!env.INKGENTIC_KEY || !env.INKGENTIC_QUANTUM) throw new Plain('There are no agent keys here. Make them with new-key.')
     const k = env.INKGENTIC_KEY
@@ -117,7 +117,8 @@ async function main() {
   const { readPlan, runner } = await import('./plan.mjs'), plan = readPlan(readJson(a))
   const propose = plan.kind === 'ai' ? (await import('./ai.mjs')).aiTrader() : undefined
   console.log(!o.send ? 'Dry run. Add --send to trade.' : agent.practice ? 'Trading with pretend money.' : 'Trading with real money.')
-  const { round } = runner(agent, plan, { mode: o.send ? 'send' : 'rehearse', propose, log: (t) => console.log(`${new Date().toISOString().slice(11, 19)}  ${t}`) })
+  const record = env.INKGENTIC_KEY && !agent.practice ? (await import('./office.mjs')).office().keep : undefined
+  const { round } = runner(agent, plan, { mode: o.send ? 'send' : 'rehearse', propose, record, log: (t) => console.log(`${new Date().toISOString().slice(11, 19)}  ${t}`) })
   for (;;) {
     await round().catch((e) => console.log(explain(e)))
     if (o.once) return

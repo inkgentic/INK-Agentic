@@ -11,7 +11,7 @@ export function connect(env?: Record<string, string | undefined>): Agent
 export function newPractice(options: { name?: string; eth?: string; coins: Coin[]; perBuy?: string; perDay?: string; maxLoss?: string; maxSaleLossPct?: number; days?: number; replace?: boolean }, env?: Record<string, string | undefined>): unknown
 export function listPractice(env?: Record<string, string | undefined>): string[]
 export function readPlan(json: unknown): Record<string, any>
-export function runner(agent: Agent, plan: Record<string, any>, options?: { mode?: 'rehearse' | 'ask' | 'send'; log?: (line: string) => void; approve?: (trade: Record<string, unknown>) => Promise<boolean>; propose?: (facts: Record<string, unknown>) => Promise<any> }): { round(): Promise<void> }
+export function runner(agent: Agent, plan: Record<string, any>, options?: { mode?: 'rehearse' | 'ask' | 'send'; log?: (line: string) => void; approve?: (trade: Record<string, unknown>) => Promise<boolean>; propose?: (facts: Record<string, unknown>) => Promise<any>; record?: (kind: string, data: Record<string, unknown>) => void }): { round(): Promise<void> }
 export function backtest(plan: Record<string, any>, series: Record<string, Candle[]>, options?: { eth?: number; costPct?: Record<string, number>; limits?: Record<string, number> }): Test
 export function testPlan(options: { client: unknown; plan: unknown; days?: number; eth?: number; limits?: Record<string, number>; find(which: string): Promise<Coin>; prices(address: string, hours: number): Promise<Candle[]> }): Promise<Test>
 export function fetchCoins(): Promise<Coin[]>
@@ -42,8 +42,23 @@ export type Office = {
   hire(x: Money & { worker: string; judge?: string; brief: string; days?: number; reviewHours?: number; terms?: string; reason?: string; send?: boolean }): Promise<Sent & { job: number | null }>
   deliver(x: { id: number; link?: string; content?: string | Uint8Array; send?: boolean }): Promise<Sent>
   judge(x: { id: number; good: boolean; send?: boolean }): Promise<Sent>
+  checkAgent(which: string): Promise<Background>
+  note(text: string): { number: number; saved: true }
+  receipts(take?: number): { number: number; at: string; kind: string; seal: string | null; [more: string]: unknown }[]
+  seal(x?: { send?: boolean }): Promise<Sent & { receipts: number; root: string }>
+  prove(number: number): Proof
+  checkProof(proof: Proof | string): Promise<Checked>
   [more: string]: any
 }
+export type Background = { address: Hex; directory: Record<string, unknown> | null; transactionsSent: number; asWorker: Record<string, any>; asClient: Record<string, any>; hiredItself: number; warnings: string[]; note: string }
+export type Proof = { what: 'INKgentic proof'; v: 1; chain: number; agent: Hex; seal: Hex; index: number; count: number; receipt: string; path: string[]; signature?: string }
+export type Checked = { ok: true; agent: Hex; existedBefore: string; seal: Hex; number: number; of: number; quantumSignature: 'valid' | 'none' | 'unknown'; key?: string; receipt: Record<string, unknown>; note: string }
+/** `client` is what `reader()` returns. */
+export function background(client: unknown, address: string): Promise<Background>
+export function checkProof(client: unknown, proof: Proof | string): Promise<Checked>
+/** Follows the path only. It does not ask Ink, so it proves nothing by itself. */
+export function readProof(proof: Proof | string): { p: Proof; root: string; receipt: Record<string, unknown> }
+export function services(desk: Office, options?: { search?: string; local?: boolean }): Promise<{ asked: number; inDirectory: number; didNotAnswer: number; services: { url: string; price: string; about: string; seller: string; agent: Hex; paysTheAgentItself: boolean }[]; note: string }>
 /** Reads INKGENTIC_KEY, INKGENTIC_QUANTUM and INKGENTIC_PURSE. Everything is a dry run until `send` is true. */
 export function office(env?: Env): Office
 export function buy(url: string, options?: { max?: string; reason?: string; send?: boolean; local?: boolean; desk?: Office }): Promise<Record<string, any>>

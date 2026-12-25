@@ -2,7 +2,7 @@
 import { formatEther, formatUnits, isAddress } from 'viem'
 import { readLines, readPen } from '../shared/ink.js'
 import { fetchCandles } from '../shared/hookit.js'
-import { brake, decide, needsPrices, position, readPlan, rebalance, shares } from '../shared/strategy.js'
+import { brake, decide, needsPrices, position, readPlan, rebalance, shares, spentUp } from '../shared/strategy.js'
 import { checkCoin, explain } from './core.mjs'
 export { decide, readPlan }
 
@@ -11,7 +11,7 @@ const FRESH = 900 // a copied trade older than this is left alone
  * mode: 'rehearse' only checks trades, 'ask' hands each one to `approve`, 'send' trades.
  * `log` gets one short line per event. The runner keeps no state that matters: a restart picks up from the ledger.
  */
-export function runner(agent, plan, { mode = 'rehearse', log = console.log, approve = async () => false, propose, prices = fetchCandles, now = () => Math.floor(Date.now() / 1000) } = {}) {
+export function runner(agent, plan, { mode = 'rehearse', log = console.log, approve = async () => false, propose, record = () => {}, prices = fetchCandles, now = () => Math.floor(Date.now() / 1000) } = {}) {
   const startedAt = now(), copied = new Set(), broken = new Map(), cache = new Map()
   let aiAt = 0
 
@@ -42,17 +42,19 @@ export function runner(agent, plan, { mode = 'rehearse', log = console.log, appr
       const done = await agent.trade(todo.side, { ...order, dryRun: mode === 'rehearse' })
       broken.delete(id)
       if (done.sent && todo.side === 'buy') state.buysToday++
+      if (done.sent) record('trade decision', { side: todo.side, coin: todo.coin, symbol: todo.symbol, amount: todo.amount, why: todo.reason, tx: done.tx })
       log(`${todo.symbol}: ${todo.reason} -> ${done.sent ? `${todo.side === 'buy' ? 'bought' : 'sold'}, ${done.tx}` : 'dry run, would be accepted'}`)
       return done.sent
     } catch (e) {
       const n = (bad && now() - bad.at < 3600 ? bad.n : 0) + 1
       broken.set(id, { n, at: now() })
+      if (mode === 'send') record('refused trade', { side: todo.side, coin: todo.coin, symbol: todo.symbol, amount: todo.amount, why: todo.reason, refusal: explain(e).slice(0, 300) })
       log(`${todo.symbol}: ${todo.reason} -> refused: ${explain(e)}${n === 3 ? ' Three refusals in a row, so this trade rests for an hour.' : ''}`)
     }
   }
 
   async function round() {
-    const [{ snap, coins }, lines] = await Promise.all([agent.holdings(), agent.lines(1000)])
+    const [{ snap, coins }, lines] = await Promise.all([agent.holdings(), agent.lines(plan.rules?.some((r) => r.maxTotalEth) ? 5000 : 1000)])
     const oldFirst = [...lines].reverse().map((l) => ({ ...l, at: Number(l.at), kind: Number(l.kind) })), today = Math.floor(now() / 86400)
     const state = { buysToday: oldFirst.filter((l) => l.kind === 0 && Math.floor(l.at / 86400) === today).length, sales: oldFirst.filter((l) => l.kind === 1).map((l) => ({ at: l.at, result: Number(l.result) })), total: Number(formatEther(snap.ethBalance + coins.reduce((t, c) => t + (c.worth ?? 0n), 0n))), worthOf: (coin) => Number(formatEther(coins.find((c) => c.coin === coin)?.worth ?? 0n)) }
     if (snap.capped) return log('The cap is on. The owner stopped this pen.')
@@ -63,7 +65,8 @@ export function runner(agent, plan, { mode = 'rehearse', log = console.log, appr
         try {
           const c = named(rule.coin)
           if (!c) { log(`${rule.coin}: not on this pen`); continue }
-          const p = position(oldFirst.filter((l) => l.coin === c.coin)), view = { held: c.held, cost: c.cost, worth: c.worth, now: now(), ...p }
+          const own = oldFirst.filter((l) => l.coin === c.coin), spentEth = own.reduce((s, l) => s + (l.kind === 0 ? Number(formatEther(l.ethAmount)) : 0), 0)
+          const p = position(own), view = { spentEth, held: c.held, cost: c.cost, worth: c.worth, now: now(), ...p }
           if (needsPrices(rule)) {
             const list = await candles(c.coin), hour = Math.floor(now() / 3600) * 3600, done = list.filter((x) => x.t < hour), price = list.at(-1)?.c ?? 0
             Object.assign(view, { price, closes: done.map((x) => x.c), peak: p.openedAt === null ? 0 : Math.max(price, ...list.filter((x) => x.t >= p.openedAt).map((x) => x.c)) })
@@ -73,7 +76,7 @@ export function runner(agent, plan, { mode = 'rehearse', log = console.log, appr
             Object.assign(view, { held: Number(formatUnits(c.held, c.decimals)), cost: Number(formatEther(c.cost)), worth: c.worth === null ? null : Number(formatEther(c.worth)) })
           }
           const todo = decide(rule, view)
-          if (!todo) log(`${c.symbol}: nothing to do`)
+          if (!todo) log(`${c.symbol}: ${spentUp(rule, spentEth) ? `bought for ${rule.maxTotalEth} ETH in all, the plan’s limit. Only selling now` : 'nothing to do'}`)
           else await act(state, { ...todo, coin: c.coin, symbol: c.symbol }, rule.slippagePct ?? 3)
         } catch (e) { log(`${rule.coin}: ${explain(e)}`) }
       }
@@ -100,6 +103,7 @@ export function runner(agent, plan, { mode = 'rehearse', log = console.log, appr
         const { owner, writer, quantum, ...rest } = status
         const answer = await propose({ goal: plan.ai.goal, status: rest, coins: facts, ledger: ledger.map(({ at, did, symbol, eth, resultEth, reason }) => ({ at, did, symbol, eth, resultEth, reason })) })
         log(`AI (${answer.model}, ${answer.tokens.in} + ${answer.tokens.out} tokens): ${answer.say}`)
+        if (mode !== 'rehearse') record('model decision', { model: answer.model, said: answer.say, trades: answer.trades })
         for (const t of answer.trades) {
           const c = named(t.coin)
           if (!c) log(`AI: ${t.coin} is not on this pen, left out`)

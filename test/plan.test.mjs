@@ -91,3 +91,11 @@ test('a report is safe to open in a spreadsheet', async () => {
   const { toCsv } = await import('../agent/report.mjs'), row = { at: 'x', book: 'pen', did: 'sold', amount: '1', unit: '=HYPERLINK("a")', eth: '1', resultEth: '-0.5', with: '0x', reason: 'a, "b"' }
   assert.equal(toCsv([row]).split('\n')[1], `x,pen,sold,1,"'=HYPERLINK(""a"")",1,-0.5,0x,"a, ""b"""`)
 })
+test('a price limit buys at or under it, and a total stops the buying for good', () => {
+  const r = one({ buyEth: '0.01', limitEth: '0.0000012', maxTotalEth: '0.02' }), v = (o) => decide(r, { held: 0, cost: 0, worth: 0, now: 1e6, lastTradeAt: 0, price: 0.0000012, spentEth: 0, ...o })
+  assert.match(v({}).reason, /Price limit/); assert.equal(v({ price: 0.0000013 }), null); assert.equal(v({ price: 0 }), null); assert.equal(v({ held: 5 }), null); assert.equal(v({ lastTradeAt: 1e6 - 60 }), null)
+  assert.equal(v({ spentEth: 0.01 }).side, 'buy'); assert.equal(v({ spentEth: 0.011 }), null); assert.equal(v({ spentEth: 0.02 }), null)
+  assert.equal(decide(one({ buyEth: '0.01', every: '1d', maxTotalEth: '0.01', stopLossPct: 10 }), { held: 1, cost: 10, worth: 5, now: 1e6, lastBuyAt: 0, spentEth: 0.01 }).side, 'sell', 'selling goes on')
+  const bad = (o, re) => assert.throws(() => one(o), re); bad({ buyEth: '0.01', limitEth: '1e-6' }, /written out/); bad({ buyEth: '0.01', limitEth: '0' }, /written out/); bad({ buyEth: '0.01', limitEth: '1', every: '1d' }, /one way to buy/); bad({ stopLossPct: 5, maxTotalEth: '1' }, /rule that buys/); bad({ buyEth: '0.01', every: '1d', maxTotalEth: '0.005' }, /smaller than one buy/)
+  const run = backtest(readPlan({ coins: [{ coin: 'X', buyEth: '0.01', every: '1h', maxTotalEth: '0.03' }] }), { X: series(Array(48).fill(1)) }, { eth: 1 }); assert.equal(run.buys, 3)
+})

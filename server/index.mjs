@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { isAddress } from 'viem'
 import { HOOKIT, HUB, RPC, RPC2, reader } from '../shared/ink.js'
 import { AGENTS, present, readDirectory, readJobs, readPurse } from '../shared/agents.js'
+import { background } from '../shared/background.js'
+import { checkProof } from '../shared/receipts.js'
 import { fetchCandles, fetchCoins } from '../shared/hookit.js'
 import { summary, testPlan } from '../shared/testplan.js'
 import { VERSION } from '../shared/version.js'
@@ -66,6 +68,8 @@ const api = {
   directory: async (skip, take) => { await office('directory'); return keep(`directory ${skip} ${take}`, 15_000, () => readDirectory(client, skip, take)) },
   jobs: async (party) => { await office('jobs'); return { jobs: await keep(`jobs ${party ?? ''}`.toLowerCase(), 15_000, () => readJobs(client, { party })) } },
   purse: (address) => keep(`purse ${address.toLowerCase()}`, 15_000, () => readPurse(client, address, 50).then((p) => p.show, () => { throw new Gone(404, 'There is no purse at this address.') })),
+  background: (address) => keep(`background ${address.toLowerCase()}`, 60_000, () => background(client, address)),
+  proof: (json) => checkProof(client, json).catch((e) => { throw new Plain(e.message) }),
   status: () => keep('status', 15_000, async () => {
     const [block, list, agents, code] = await Promise.all([client.getBlock().catch(() => null), getCoins().catch(() => null), keep('agents', 60_000, () => present(client)).catch(() => null), hub ? client.getCode({ address: hub }).catch(() => null) : null])
     const age = block && Math.floor(Date.now() / 1000) - Number(block.timestamp)
@@ -96,11 +100,12 @@ async function readBody(req, most = 200_000) {
 async function route(path, query, req) {
   const slow = (cost) => { const s = wait(req, cost); if (s) throw Object.assign(new Gone(429, `Too many requests. Try again in ${s} seconds.`), { after: s }) }
   const whole = (name, or, lo, hi) => { const n = Number(query.get(name) ?? or); if (!Number.isInteger(n) || n < lo || n > hi) throw new Gone(400, `${name} must be a whole number from ${lo} to ${hi}.`); return n }
-  const m = /^\/api\/(candles|agents|pens|purses)\/(0x[0-9a-fA-F]{40})$/.exec(path)
+  const m = /^\/api\/(candles|agents|pens|purses|background)\/(0x[0-9a-fA-F]{40})$/.exec(path)
   if (m?.[1] === 'candles') { slow(1); return { token: m[2], interval: '1h', candles: await candles(m[2], whole('hours', 720, 1, 2000)) } }
   if (m?.[1] === 'agents') { slow(1); return api.board().agent(m[2]) }
   if (m?.[1] === 'pens') { slow(2); const p = await api.board().pen(m[2]); if (!p) throw new Gone(404, 'There is no pen at this address.'); return p }
   if (m?.[1] === 'purses') { slow(2); return api.purse(m[2]) }
+  if (m?.[1] === 'background') { slow(3); return api.background(m[2]) }
   switch (path) {
     case '/api/directory': slow(1); return api.directory(whole('skip', 0, 0, 1e6), whole('take', 50, 1, 100))
     case '/api/jobs': { slow(1); const who = query.get('address'); if (who && !isAddress(who)) throw new Gone(400, 'address must be an address on Ink.'); return api.jobs(who ?? undefined) }

@@ -17,7 +17,7 @@ export function Try() {
       <div className="sheet pad2">
         {coins.error ? <p className="bad" role="alert">{coins.error} <button className="text" onClick={coins.reload}>Try again</button></p> : !coins.data ? <p className="wait">Loading coins from Hookit…</p> : <>
           <div className="row two-up"><label>Test over<select value={days} onChange={(e) => setDays(e.target.value)}><option value="7">The last 7 days</option><option value="30">The last 30 days</option><option value="80">The last 80 days</option></select></label><label>Start with, ETH<input inputMode="decimal" value={eth} onChange={(e) => setEth(e.target.value.trim())} /></label></div>
-          <PlanForm coins={coins.data} submit={busy ? 'Reading old prices…' : 'Test this plan'} busy={!!busy} onPlan={(plan) => act('test', async () => { setCopied(false); setR({ plan, test: (await testPlan({ client, plan, find, prices, days: Number(days), eth: Number(eth) })) as Test }) })} />
+          <PlanForm priceOf={async (a) => (await prices(a, 24)).at(-1).c} coins={coins.data} submit={busy ? 'Reading old prices…' : 'Test this plan'} busy={!!busy} onPlan={(plan) => act('test', async () => { setCopied(false); setR({ plan, test: (await testPlan({ client, plan, find, prices, days: Number(days), eth: Number(eth) })) as Test }) })} />
           {error && <p className="bad" role="alert">{error}</p>}</>}
       </div>
       <div aria-live="polite" className={busy ? 'dim' : ''}>{r ? <><Outcome r={r.test} />

@@ -17,9 +17,9 @@ const bin = require.resolve(`@foundry-rs/anvil-${process.platform}-${process.arc
 const PHRASE = 'test test test test test test test test test test test junk'
 export const account = (i) => mnemonicToAccount(PHRASE, { addressIndex: i })
 
-export async function fork(port, { quiet = true } = {}) {
+export async function fork(port, { quiet = true, today: moved = false } = {}) {
   const url = `http://127.0.0.1:${port}`
-  const child = spawn(bin, ['--port', String(port), '--fork-url', process.env.INK_RPC ?? RPC, '--chain-id', '57073', '--silent', ...(process.env.INK_TIME ? ['--timestamp', process.env.INK_TIME] : []), ...(process.env.INK_BLOCK ? ['--fork-block-number', process.env.INK_BLOCK] : [])], { stdio: quiet ? 'ignore' : 'inherit' })
+  const child = spawn(bin, ['--port', String(port), '--fork-url', process.env.INK_RPC ?? RPC, '--chain-id', '57073', '--silent', ...(process.env.INK_BLOCK ? ['--fork-block-number', process.env.INK_BLOCK] : [])], { stdio: quiet ? 'ignore' : 'inherit' })
   const stop = () => child.kill()
   process.once('exit', stop)
   const transport = http(url, { timeout: 60_000, retryCount: 0 })
@@ -28,6 +28,10 @@ export async function fork(port, { quiet = true } = {}) {
   for (let i = 0; ; i++) {
     try { await client.getBlockNumber(); break } catch { if (i > 80 || child.exitCode !== null) throw new Error('anvil did not start'); await new Promise((r) => setTimeout(r, 250)) }
   }
+  // A saved block gets old, but x402 sets its deadline by today's clock and a purse refuses one more than a day away.
+  // Only for tests that need it: some coins read other storage at another time, which the snapshot does not hold.
+  const today = BigInt(Math.floor(Date.now() / 1000))
+  if (moved && (await client.getBlock()).timestamp < today - 60n) { await test.setNextBlockTimestamp({ timestamp: today }); await test.mine({ blocks: 1 }) }
   const wallet = (i) => createWalletClient({ account: account(i), chain: ink, transport })
   const send = async (from, request) => {
     // Hookit's Anti-MEV allows one swap per block, and a simulation runs in the latest block

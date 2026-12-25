@@ -24,7 +24,7 @@ after(async () => { await mcp?.close(); t.stop(); rmSync(dir, { recursive: true,
 const call = async (name, args = {}) => { await t.test.mine({ blocks: 1 }); const r = await mcp.callTool({ name, arguments: args }); return { bad: r.isError, text: r.content[0].text, data: r.isError ? null : JSON.parse(r.content[0].text) } }
 const used = () => Object.values(JSON.parse(readFileSync(state, 'utf8')))[0]
 test('an AI app trades with quantum signatures and leaves a sealed note', async () => {
-  assert.equal((await mcp.listTools()).tools.length, 23)
+  assert.equal((await mcp.listTools()).tools.length, 30)
   const s = (await call('pen_status')).data
   assert.equal(s.youAreTheWriter, true); assert.deepEqual(s.quantum, { everyTradeNeedsQuantumSignature: true, yourKeyFits: true, signaturesLeft: 1024, ownerNeedsRecoveryCode: false, canSealNotes: true })
   const dry = await call('buy', { coin: 'HKT', eth: '0.01', reason: 'dry' })

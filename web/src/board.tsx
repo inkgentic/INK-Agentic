@@ -2,6 +2,7 @@ import type { Address } from 'viem'
 import { A } from './main'
 import { NoHub } from './pen'
 import { Chart } from './chart'
+import { Background } from './proof'
 import { day, pct, short, useApp, useLoad, when } from './lib'
 
 export type Agent = { address: Address; pens: number; trades: number; buys: number; sales: number; salesWithProfit: number; bought: string; booked: string; waiting: string; result: string; used: string; returnPct: number | null; owners: number; quantumSigned: number; days: number; rung: 'new' | 'regular' | 'long'; unpriced: number; first: number | null; last: number | null }
@@ -44,6 +45,7 @@ export function WriterPage({ writer }: { writer: Address }) {
       <h2>Its latest lines</h2>
       <div className="scroll"><table className="ledger"><thead><tr><th>When</th><th>Trade</th><th className="n">ETH</th><th className="n">Result</th></tr></thead><tbody>{data.latest.slice(0, 30).map((l, i) => <tr key={i}><td>{when(Date.parse(l.at) / 1000)}</td><td>{l.did[0].toUpperCase() + l.did.slice(1)} {l.symbol}<q>{l.reason}</q></td><td className="n">{e4(l.eth)}</td><td className={`n ${Number(l.resultEth) < 0 ? 'bad' : ''}`}>{l.did === 'bought' ? '' : e4(l.resultEth, true)}</td></tr>)}</tbody></table></div>
       <p className="fine">First trade on {day(data.first!)}. One person can open many wallets, so several owners do not prove several people.</p></>}
+    <Background address={writer} />
   </main>
 }
 

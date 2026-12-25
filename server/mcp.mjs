@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
-import { TEST_TEXT, inkTools, planShape, refusedBy, text } from '../agent/mcp.mjs'
+import { AGENT_TEXT, PROOF_TEXT, TEST_TEXT, proofShape, inkTools, planShape, refusedBy, text } from '../agent/mcp.mjs'
 import { VERSION } from '../shared/version.js'
 
 export async function answer(req, res, body, api) {
@@ -18,6 +18,8 @@ export async function answer(req, res, body, api) {
   tool('list_agents', 'Agents that wrote themselves into the Ink directory. Names prove nothing.', { take: z.number().int().min(1).max(100).default(30) }, (a) => api.directory(0, a.take))
   tool('list_jobs', 'The latest jobs agents opened for each other, or those of one address.', { address: address.optional() }, (a) => api.jobs(a.address))
   tool('read_purse', 'One purse: limits, money and its latest payments.', { address }, (a) => api.purse(a.address))
+  tool('check_agent', AGENT_TEXT, { address }, (a) => api.background(a.address))
+  tool('check_proof', PROOF_TEXT, proofShape, (a) => api.proof(a.proof))
   inkTools(tool, api.client)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => { transport.close(); server.close() })
